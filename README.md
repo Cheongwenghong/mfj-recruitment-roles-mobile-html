@@ -21,12 +21,26 @@ Sign in from **Demo accounts** on the sign-in screen, or from the list beside th
 | --- | --- | --- |
 | Siti Aminah binti Yusof | Recruitment Officer (RE), and Recommending Officer in PAPD | Choose a department, record employer contact, add a candidate with IC look-up, send candidates, upload interview proof, record late results, endorse HOR-2026-00731, switch department |
 | Ahmad Faiz bin Rahman | Recruitment Officer (RE) | Receives cases a supervisor reassigns |
-| Rosnah binti Ismail | Supervisor (Selangor) | Filter by officer, select cases and reassign them to another officer or state, reassignment records, closures and SKT targets |
+| Lim Wei Ming | Recruitment Officer (RS) | Special referrals: send CVs, add follow-ups, confirm return to work, propose closure |
+| Rosnah binti Ismail | Supervisor (Selangor) | Filter by officer, reassign cases, approve or return special referral closures, reports, closures and SKT targets |
 | Farah binti Aziz | PAPD Admin Officer | PAPD overview, work basket by stage, reassign the Recommending Officer, correct form information, monthly reports |
 | Azman bin Yahya | Recommending Officer | Score breakdown and recommend a number of posts |
 | Halimah binti Omar | Certifying Officer | Certify supported or not supported, decision letter with QR code and hand-off |
 
 A full run: as Siti, endorse **RC-2026-000412** (it becomes **PAPD-2026-00043**), then as Azman recommend it, then as Halimah certify it, then as Siti see the result returned to the vacancy.
+
+## Version 2 content
+
+Added from PERKESO Report Card V2.5, as in the web demo's version 2:
+
+- **Home:** figures by status, category, SLA and outcome, a chart of cases by SLA position, and an ageing chart (officers) or a workload chart (supervisor). Past SLA is red and good results are green.
+- **Work basket:** a count on every filter, a category filter, salary, posts filled and candidates sent on each case, and CSV download.
+- **Employer contact:** the contact person, phone, e-mail, address, last outcome, number of attempts and next follow-up. Only reaching the employer moves a new case to In progress.
+- **Special referrals (Rujukan Khas):** for RS officers and the supervisor. HQ registers and assigns referrals on the web. RE officers see the menu with a notice that their access is not configured yet.
+- **ES inspection (Naziran ES):** raise a report with evidence files and links, and follow its status. The Naziran ES officer updates the status on the web.
+- **Reports** for officers and the supervisor.
+- **Reassignment records** are no longer a menu item. The supervisor still reassigns from the work basket, and the case history keeps each move.
+- Extra mock records, so each type of figure an officer or PAPD officer sees shows between 2 and 7. Totals, and supervisor and PAPD admin figures that add up several officers, can be higher.
 
 ## How the mobile app differs from the web dashboard
 
@@ -43,6 +57,7 @@ A full run: as Siti, endorse **RC-2026-000412** (it becomes **PAPD-2026-00043**)
 | `index.html` | Page shell and phone frame |
 | `assets/app.css` | Styles |
 | `assets/data.js` | Demo users, cases and alerts |
+| `assets/data-v2.js` | Version 2 data: employer contacts, special referrals, inspection reports and extra mock records |
 | `assets/app.js` | Screens, rules and actions |
 | `assets/vendor/qrcode.min.js` | QR code library ([node-qrcode](https://github.com/soldair/node-qrcode) 1.5.4, MIT), bundled for browsers |
 | `assets/fonts/` | Plus Jakarta Sans (SIL Open Font License, see `OFL.txt`) |
