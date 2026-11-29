@@ -4,7 +4,7 @@
   'use strict';
 
   const D = window.MFJ_DATA;
-  const DB_KEY = 'mfj-recruitment-mobile-db-v2';
+  const DB_KEY = 'mfj-recruitment-mobile-db-v3';
   const SESSION_KEY = 'mfj-recruitment-mobile-session';
 
   // ---------- State ----------
@@ -12,7 +12,7 @@
   let session = loadSession();
   const ui = {
     query: '', filter: 'all', sort: 'ageing', slaOnly: false, selected: new Set(), supOfficer: 'all',
-    alertFilter: 'All', candSel: {}, checklist: {}, reportMonth: '2026-11', cat: 'all', rkQuery: '', rkFilter: 'all', nzQuery: '', nzFilter: 'all',
+    alertFilter: 'All', candSel: {}, checklist: {}, reportMonth: '2026-11', jsTab: 'all', jsQuery: '', cat: 'all', rkQuery: '', rkFilter: 'all', nzQuery: '', nzFilter: 'all',
   };
   let lastRoute = '';
 
@@ -165,7 +165,7 @@
   function tabbar(active) {
     const n = unread();
     const item = (key, href, label, ic) => `<a href="${href}"${active === key ? ' aria-current="page"' : ''}>${icon(ic, 22)}<span>${label}</span>${key === 'alerts' && n ? `<span class="tabbar__badge">${n}</span>` : ''}</a>`;
-    return `<nav class="tabbar" aria-label="Main">${item('home', '#/home', 'Home', 'home')}${item('basket', '#/basket', 'Work basket', 'folder')}${item('alerts', '#/alerts', 'Alerts', 'bell')}${item('profile', '#/profile', 'Profile', 'user')}</nav>`;
+    return `<nav class="tabbar" aria-label="Main">${item('home', '#/home', 'Home', 'home')}${item('basket', '#/basket', 'Work Basket', 'folder')}${session.dept === 'recruitment' ? item('jobseekers', '#/jobseekers', 'Jobseeker Management', 'people') : item('alerts', '#/alerts', 'Alerts', 'bell')}${item('profile', '#/profile', 'Profile', 'user')}</nav>`;
   }
   const layout = ({ top = '', body = '', footer = '', nav = '' }) =>
     `${top}<main class="view" id="view">${body}</main>${footer ? `<div class="footer">${footer}</div>` : ''}${nav ? tabbar(nav) : ''}`;
@@ -360,10 +360,10 @@
   function moreMenu() {
     const item = (href, ic, label) => `<a class="menu__item" href="${href}">${icon(ic, 18)}<span class="menu__label">${label}</span>${icon('chev', 18)}</a>`;
     return `<h2 class="h2">More</h2><div class="menu">
-      ${item('#/referrals', 'people', 'Special referrals')}
+      ${item('#/referrals', 'people', 'Special Referrals')}
       ${item('#/recreports', 'chart', 'Reports')}
-      ${item('#/nz', 'shield', 'ES inspection')}
-      ${role() === 'sup' ? item('#/closures', 'target', 'Closures and targets (SKT)') : ''}</div>`;
+      ${item('#/nz', 'shield', 'ES Inspection')}
+      ${role() === 'sup' ? item('#/closures', 'target', 'Closures and Targets (SKT)') : ''}</div>`;
   }
 
   function supOfficers() { return Object.keys(D.OFFICERS).filter((k) => D.OFFICERS[k].state === 'Selangor'); }
@@ -421,7 +421,7 @@
       <div class="list">${late.map(papdCard).join('') || empty('No cases are past the review target.')}</div>
       <h2 class="h2">Officer workload</h2>
       <div class="card people" style="padding-block:4px">${workload}</div>
-      <div class="menu"><a class="menu__item" href="#/reports">${icon('chart', 18)}<span class="menu__label">Monthly PAPD reports</span>${icon('chev', 18)}</a></div>`;
+      <div class="menu"><a class="menu__item" href="#/reports">${icon('chart', 18)}<span class="menu__label">Monthly PAPD Reports</span>${icon('chev', 18)}</a></div>`;
     return layout({ top: topHello(), body, nav: 'home' });
   }
 
@@ -504,7 +504,7 @@
       <div class="row row--between"><p class="sub">${plural(list.length, 'case')} · <button type="button" class="link-btn" data-act="basket-csv">Download CSV</button></p><button type="button" class="link-btn" data-act="basket-sort">${ui.sort === 'ageing' ? 'Ageing' : 'Newest'} ${icon('down', 14)}</button></div>
       ${selBar}<div class="list">${rows || empty('No cases match.')}</div>`;
     const footer = sup ? `<button type="button" class="btn btn--primary" data-act="reassign" ${ui.selected.size ? '' : 'disabled'}>${ui.selected.size ? `Reassign ${plural(ui.selected.size, 'case')}` : 'Select cases to reassign'}</button>` : '';
-    return layout({ top: topTitle('Work basket'), body, footer, nav: 'basket' });
+    return layout({ top: topTitle('Work Basket'), body, footer, nav: 'basket' });
   }
 
   function basketPapd() {
@@ -524,7 +524,7 @@
       .sort(ui.sort === 'ageing' ? (a, b) => b.workingDays - a.workingDays : (a, b) => b.received.localeCompare(a.received));
     const body = `${searchBar('PAPD reference, post or employer')}${filterBtns(defs)}
       <p class="sub">${plural(list.length, 'case')}</p><div class="list">${list.map(papdCard).join('') || empty('No cases match.')}</div>`;
-    return layout({ top: topTitle('Work basket'), body, nav: 'basket' });
+    return layout({ top: topTitle('Work Basket'), body, nav: 'basket' });
   }
 
   // ----- Alerts -----
@@ -556,10 +556,10 @@
     const body = `<div class="card"><div class="row" style="gap:12px"><span class="avatar avatar--lg">${esc(u.initials)}</span><div><p class="h2" style="font-size:16px">${esc(u.name)}</p><p class="sub">${esc(u.email)}</p></div></div>
       <div class="details details--one">${detail('Role', a.roleLabel)}${detail('Department', deptLabel(a.dept))}${detail('Work area', a.scope)}${detail('Office', u.office)}</div></div>
       <div class="menu">
-        ${u.access.length > 1 ? `<a class="menu__item" href="#/dept" data-act="switch-dept">${icon('shuffle', 18)}<span class="menu__label">Switch department</span><span class="menu__value">${deptLabel(a.dept)}</span>${icon('chev', 18)}</a>` : ''}
+        ${u.access.length > 1 ? `<a class="menu__item" href="#/dept" data-act="switch-dept">${icon('shuffle', 18)}<span class="menu__label">Switch Department</span><span class="menu__value">${deptLabel(a.dept)}</span>${icon('chev', 18)}</a>` : ''}
         <button type="button" class="menu__item" role="switch" aria-checked="${db.settings.notifications}" data-act="toggle-notif">${icon('bell', 18)}<span class="menu__label">Notifications</span><span class="menu__value">${db.settings.notifications ? 'On' : 'Off'}</span>${icon('chev', 18)}</button>
         <button type="button" class="menu__item" data-act="toast" data-msg="Bahasa Melayu is available in the app. This demo is in English only.">${icon('globe', 18)}<span class="menu__label">Language</span><span class="menu__value">English</span>${icon('chev', 18)}</button>
-        <button type="button" class="menu__item" data-act="toast" data-msg="Help and support opens the MYFutureJobs help centre. Not part of this demo.">${icon('help', 18)}<span class="menu__label">Help and support</span>${icon('chev', 18)}</button>
+        <button type="button" class="menu__item" data-act="toast" data-msg="Help and support opens the MYFutureJobs help centre. Not part of this demo.">${icon('help', 18)}<span class="menu__label">Help and Support</span>${icon('chev', 18)}</button>
       </div>
       <button type="button" class="btn btn--danger btn--block" data-act="logout">Log out</button>
       <p class="sub" style="text-align:center">Version 2.0.0</p>
@@ -780,7 +780,7 @@
       <div class="list">${closed.map((c) => `<a class="case-card" href="#/case/${encodeURIComponent(c.id)}"><span class="case-card__top"><span class="case-card__ref">${esc(c.id)}</span>${pill(c.closed.reason, c.closed.reason === 'All posts filled' ? 'green' : '')}</span>
         <p class="case-card__title">${esc(c.title)}</p><p class="case-card__meta">${esc(officer(c.officer).name)} · ${esc(c.group)}</p>
         <p class="case-card__meta">Closed ${esc(fmtDate(c.closed.date))} · ${c.closed.filled} of ${plural(c.posts, 'post')} filled locally</p></a>`).join('') || empty('No closed cases.')}</div>`;
-    return layout({ top: topBack('Closures and targets', '#/home'), body });
+    return layout({ top: topBack('Closures and Targets', '#/home'), body });
   };
 
   // ----- PAPD case -----
@@ -967,7 +967,7 @@
     const a = rkAccess();
     if (a === 'none') {
       // As in the Report Card: the RE officer sees the module, but their access is not set up.
-      return layout({ top: topBack('Special referrals', '#/home'), body: `<p class="h1" style="font-size:20px">Special referrals</p>
+      return layout({ top: topBack('Special Referrals', '#/home'), body: `<p class="h1" style="font-size:20px">Special Referrals</p>
         <p class="sub">This module is shown according to the access set out in the attachment.</p>
         ${notice('blue', 'info', 'This demo module follows the RS and HQ roles in the attachment. RE access has not been configured yet.')}` });
     }
@@ -1016,7 +1016,7 @@
           <div class="details">${detail('Referrals', n.total)}${detail('Active', n.active)}${detail('Interventions', n.ints)}${detail('Placed', n.placed)}</div></section>`;
       }).join('')}</div><p class="field__hint">An intervention is one CV sent; a placement is a person with a complete return-to-work record. Placements are not added to the recruitment cases’ posts filled.</p>`;
     }
-    return layout({ top: topBack('Special referrals', '#/home'), body: nav + body });
+    return layout({ top: topBack('Special Referrals', '#/home'), body: nav + body });
   };
 
   SCREENS.referral = (r) => {
@@ -1086,7 +1086,7 @@
       <div class="list">${list.map((x) => `<a class="case-card" href="#/nz/${encodeURIComponent(x.id)}"><span class="case-card__top"><span class="case-card__ref">${esc(x.id)}</span>${pill(x.status, NZ_TONE[x.status])}</span>
         <p class="case-card__title">${esc(x.title)}</p><p class="case-card__meta">${esc(x.unit)} · ${esc(x.category)} · ${esc(x.subcategory)}</p>
         <p class="case-card__meta">${esc(x.reporter.name)} · ${esc(fmtDate(x.createdAt))} · ${plural(x.files.length, 'file')}</p></a>`).join('') || empty('No reports found.')}</div>`;
-    return layout({ top: topBack('ES inspection', '#/home'), body, footer: '<a class="btn btn--primary" href="#/nz/new">Raise a report</a>' });
+    return layout({ top: topBack('ES Inspection', '#/home'), body, footer: '<a class="btn btn--primary" href="#/nz/new">Raise a report</a>' });
   };
 
   function nzForm() {
@@ -1113,7 +1113,7 @@
       ${f('personal', 'Personal phone (optional)', '<input class="input" id="nz-personal" name="personal" type="tel">')}
       ${notice('blue', 'info', 'Demo only: the report and files stay on this phone. Nothing is sent to a real Naziran ES officer.')}
       <button type="submit" hidden></button></form>`;
-    return layout({ top: topBack('Raise a report', '#/nz'), body, footer: '<a class="btn btn--ghost" href="#/nz">Cancel</a><button type="submit" form="nz-form" class="btn btn--primary">Submit report</button>' });
+    return layout({ top: topBack('Raise a Report', '#/nz'), body, footer: '<a class="btn btn--ghost" href="#/nz">Cancel</a><button type="submit" form="nz-form" class="btn btn--primary">Submit report</button>' });
   }
 
   function nzDetail(id, isNew) {
@@ -1213,6 +1213,57 @@
     return layout({ top: topBack('Reports', '#/home'), body, footer: '<button type="button" class="btn btn--ghost" data-act="rec-report-csv">Download report CSV</button>' });
   };
   const csvOf = (rows) => rows.map((r) => r.map((v) => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = `'${t}`; return `"${t.replaceAll('"', '""')}"`; }).join(',')).join('\n');
+
+  // ===================== Jobseeker Management (Pencari Kerja, Report Card V2.5) =====================
+  const JS_TYPES = [['new', 'New job candidate', 'New candidate'], ['existing', 'Jobseeker record', 'Existing record'], ['ob', 'OB – LOE', 'OB – LOE']];
+  const jsTypeLabel = (t) => JS_TYPES.find((x) => x[0] === t)[2];
+  const JS_EDU = ['SPM', 'STPM', 'Diploma', "Bachelor's degree", "Master's degree"];
+  const JS_SOURCES = ['MYFutureJobs', 'IPE', 'Career carnival', 'ASSIST / OB'];
+  const JS_STATES = ['Selangor', 'Kuala Lumpur', 'Johor', 'Pulau Pinang', 'Perak', 'Sabah', 'Sarawak'];
+  const JS_OB = ['Profiling in the work basket', 'Profile sent to the employer', 'Profiling and profile sending'];
+  const JS_STATUS = ['In process', 'Successful', 'Unsuccessful'];
+  const JS_TONE = { 'In process': 'amber', Successful: 'green', Unsuccessful: 'red' };
+  const jsCanEdit = () => session.dept === 'recruitment' && role() === 'ro';
+
+  SCREENS.jobseekers = () => {
+    if (session.dept !== 'recruitment') return SCREENS.home();
+    const all = db.jobseekerRecords;
+    const n = (t) => all.filter((x) => x.type === t).length;
+    const q = ui.jsQuery.trim().toLowerCase();
+    const list = all.filter((x) => (ui.jsTab === 'all' || x.type === ui.jsTab) && matches(q, x.id, x.name, x.source, x.state, x.obOfficer, x.obAction, x.type === 'ob' ? 'OB LOE' : ''));
+    const card = (x) => `<a class="case-card" href="#/jobseeker/${encodeURIComponent(x.id)}">
+      <span class="case-card__top"><span class="case-card__ref">${esc(x.id)}</span>${pill(x.status, JS_TONE[x.status])}</span>
+      <p class="case-card__title">${esc(x.name)}</p>
+      <p class="case-card__meta">${esc(jsTypeLabel(x.type))} · ${esc(x.education)} · ${esc(x.state)}</p>
+      <p class="case-card__meta">${esc(x.source)} · expects ${esc(rm(x.salary))}</p>
+      ${x.type === 'ob' ? `<p class="case-card__meta">${esc(x.obAction || 'Not helped yet')}${x.obOfficer ? ` · ${esc(x.obOfficer)}` : ''}</p>` : ''}</a>`;
+    const body = `<p class="sub">Register new candidates, keep existing jobseeker records and OB – LOE people, and see a summary of each profile.</p>
+      <div class="stats">${stat('All candidates', all.length, 'Records in this demo')}${stat('New candidates', n('new'), 'Registered by officers', '', '')}
+        ${stat('Jobseeker records', n('existing'), 'Existing candidate profiles', '', 'green')}${stat('OB – LOE', n('ob'), `${all.filter((x) => x.type === 'ob' && x.obAction).length} OB helped by RE / RS`)}</div>
+      <div class="search"><label class="search__box">${icon('search', 18)}<span class="sr-only">Search</span><input id="f-js-search" type="search" data-input="jsQuery" value="${esc(ui.jsQuery)}" placeholder="Name, source, state or officer" autocomplete="off"></label></div>
+      <div class="filters" role="group" aria-label="Candidate category">${[['all', 'All candidates', all.length], ...JS_TYPES.map(([k, l]) => [k, l, n(k)])].map(([k, l, c]) => `<button type="button" class="filter" data-act="js-tab" data-f="${k}" aria-pressed="${ui.jsTab === k}">${esc(l)} · ${c}</button>`).join('')}</div>
+      <p class="sub">Showing ${plural(list.length, 'candidate record')}</p>
+      <div class="list">${list.map(card).join('') || empty('No candidates found.')}</div>
+      <p class="field__hint">Personal data and CVs need controlled access in the real system. This demo uses no real data.</p>`;
+    return layout({ top: topTitle('Jobseeker Management'), body, nav: 'jobseekers', footer: jsCanEdit() ? '<button type="button" class="btn btn--primary" data-act="js-form">Add Candidate</button>' : '' });
+  };
+
+  SCREENS.jobseeker = (r) => {
+    if (session.dept !== 'recruitment') return SCREENS.home();
+    const x = db.jobseekerRecords.find((y) => y.id === r.parts[1]);
+    if (!x) return noAccess(r.parts[1] || 'Candidate', 'This candidate record was not found.', '#/jobseekers');
+    const sent = db.cases.flatMap((c) => c.candidates.filter((y) => y.name === x.name).map(() => c.id));
+    const body = `<div class="case-head"><p class="h1">${esc(x.name)}</p><p class="sub">${esc(jsTypeLabel(x.type))} · added ${esc(fmtDate(x.createdAt))} by ${esc(x.createdBy)}</p>
+        <div class="chips">${pill(x.status, JS_TONE[x.status])}${pill(x.source, 'blue')}</div></div>
+      <section class="card"><h2 class="card__title">Candidate Profile Summary</h2><div class="details">
+        ${detail('Education', x.education)}${detail('Expected salary', rm(x.salary))}${detail('Experience', x.experience || 'Not filled in')}${detail('Match score (sample)', `${x.score}%`)}
+        ${detail('State', x.state)}${detail('Phone', x.phone)}${detail('E-mail', x.email, true)}${detail('Profile summary', x.summary || 'No summary yet.', true)}</div>
+        <p class="field__hint">The match score is sample data for the proposed scoring on education, position and experience, and salary.</p></section>
+      ${x.type === 'ob' ? `<section class="card"><h2 class="card__title">OB – LOE Intervention</h2><div class="details">${detail('Recruitment intervention', x.obAction, true)}${detail('Recruitment officer', x.obOfficer)}${detail('Intervention date', x.obDate ? fmtDate(x.obDate) : '')}${detail('Employer or job order', x.obEmployer, true)}</div></section>` : ''}
+      <section class="card"><h2 class="card__title">Sent to Recruitment Cases</h2>${sent.length ? sent.map((id) => `<a class="link-btn" href="#/case/${encodeURIComponent(id)}/candidates">${esc(id)}</a>`).join(' · ') : empty('Not sent to a case yet.')}</section>`;
+    const footer = jsCanEdit() ? `<button type="button" class="btn btn--ghost" data-act="js-form" data-id="${esc(x.id)}">Edit</button><button type="button" class="btn btn--primary" data-act="js-send" data-id="${esc(x.id)}">Send to a Case</button>` : '';
+    return layout({ top: topBack(x.id, '#/jobseekers'), body, footer });
+  };
 
   // ---------- Sheets ----------
   const dlg = document.getElementById('sheet');
@@ -1777,6 +1828,66 @@
     },
   });
 
+  Object.assign(ACTIONS, {
+    'js-tab': (el) => { ui.jsTab = el.dataset.f; render(); },
+    'js-form': (el) => {
+      if (!jsCanEdit()) return;
+      const x = el.dataset.id ? db.jobseekerRecords.find((y) => y.id === el.dataset.id) : null;
+      const sel = (name, label, list, value, extra = '') => `<div class="field"><label class="field__label" for="f-${name}">${label}</label><select class="select" id="f-${name}" name="${name}" ${extra}>${list.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(l)}</option>`; }).join('')}</select>${errSlot(name)}</div>`;
+      const ob = (x?.type || 'new') === 'ob';
+      const today = nowISO().slice(0, 10);
+      openSheet(`${sheetHead(x ? `Edit ${x.id}` : 'Register a New Candidate', x ? esc(x.name) : 'Demo data only. Use made-up details.')}
+        ${inp('name', 'Candidate name', x?.name || '', 'text', 'maxlength="150" placeholder="Name (demo data)"')}
+        ${sel('type', 'Category', JS_TYPES.map(([k, l]) => [k, l]), x?.type || 'new', 'data-change="js-type"')}
+        <div class="grid-2">${sel('education', 'Education level', JS_EDU, x?.education || 'SPM')}${sel('source', 'Source', JS_SOURCES, ob ? 'ASSIST / OB' : x?.source || 'MYFutureJobs')}</div>
+        <div class="grid-2">${sel('state', 'State', JS_STATES, x?.state || 'Selangor')}${inp('salary', 'Expected salary (RM)', x?.salary ?? 3500, 'number', 'min="1000" max="50000" step="50"')}</div>
+        <div class="grid-2">${inp('phone', 'Phone (optional)', x?.phone || '', 'tel')}${inp('email', 'E-mail (optional)', x?.email || '', 'email')}</div>
+        ${inp('experience', 'Experience (optional)', x?.experience || '', 'text', 'maxlength="60" placeholder="For example, 3 years"')}
+        ${x ? sel('status', 'Status', JS_STATUS, x.status) : ''}
+        <div id="js-ob" class="stack"${ob ? '' : ' hidden'}>${notice('blue', 'info', 'OB – LOE intervention: choose the recruitment help that has already been given.')}
+          ${sel('obAction', 'Recruitment intervention', [['', 'Select…'], ...JS_OB], x?.obAction || '')}
+          ${sel('obOfficer', 'Recruitment officer', [['', 'Select…'], ...Object.values(D.OFFICERS).filter((o) => o.state === 'Selangor').map((o) => [o.name, `${o.name} · ${o.group}`])], x?.obOfficer || '')}
+          ${inp('obDate', 'Intervention date', x?.obDate || '', 'date', `max="${today}"`)}${inp('obEmployer', 'Employer or job order (if any)', x?.obEmployer || '', 'text', 'maxlength="120"')}</div>
+        <div class="field"><label class="field__label" for="f-summary">Profile summary</label><textarea class="textarea" id="f-summary" name="summary" maxlength="1000" placeholder="Education, experience, skills, expected salary…">${esc(x?.summary || '')}</textarea></div>
+        ${sheetFoot(x ? 'Save Changes' : 'Save Candidate')}`, (fd, form) => {
+        const v = (k) => String(fd.get(k) || '').trim();
+        const type = v('type'); const isOb = type === 'ob';
+        if (!v('name')) return fieldError(form, 'name', 'Enter the candidate’s name.');
+        const salary = Number(v('salary'));
+        if (!salary || salary < 1000 || salary > 50000) return fieldError(form, 'salary', 'Enter an amount from RM 1,000 to RM 50,000.');
+        if (v('phone') && !/^0\d{1,2}-?\d{7,8}$/.test(v('phone'))) return fieldError(form, 'phone', 'Enter a phone number such as 012-3456789.');
+        if (v('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) return fieldError(form, 'email', 'Enter an e-mail address such as you@example.com.');
+        if (isOb && !v('obAction')) return fieldError(form, 'obAction', 'Choose the intervention given.');
+        if (isOb && !v('obOfficer')) return fieldError(form, 'obOfficer', 'Choose the officer who helped.');
+        if (isOb && (!v('obDate') || v('obDate') > today)) return fieldError(form, 'obDate', 'Choose a date up to today.');
+        const rec = {
+          name: v('name'), type, education: v('education'), source: isOb ? 'ASSIST / OB' : v('source'), state: v('state'), salary, phone: v('phone'), email: v('email'),
+          experience: v('experience'), summary: v('summary'), status: x ? v('status') : 'In process',
+          obAction: isOb ? v('obAction') : undefined, obOfficer: isOb ? v('obOfficer') : undefined, obDate: isOb ? v('obDate') : undefined, obEmployer: isOb ? v('obEmployer') || undefined : undefined,
+        };
+        if (x) { Object.assign(x, rec); save(); toast(`${x.id} updated.`); return; }
+        const id = `C-${Math.max(100, ...db.jobseekerRecords.map((y) => Number(y.id.slice(2)) || 0)) + 1}`;
+        db.jobseekerRecords.unshift({ id, ...rec, score: 0, createdAt: nowISO(), createdBy: me().name });
+        save(); go(`#/jobseeker/${id}`); toast(`${id} saved.`);
+      });
+    },
+    'js-send': (el) => {
+      const x = db.jobseekerRecords.find((y) => y.id === el.dataset.id);
+      if (!jsCanEdit()) return;
+      const cases = recCases().filter((c) => isOpen(c) && !SENT_STATUSES.includes(c.status));
+      openSheet(`${sheetHead(`Send ${esc(x.name)} to a Case`, 'The person is added to the case’s candidate list with the source “Jobseeker Management”.')}
+        <div class="field"><label class="field__label" for="f-case">Case</label><select class="select" id="f-case" name="caseId"><option value="">Select…</option>${cases.map((c) => `<option value="${esc(c.id)}">${esc(`${c.id} · ${c.title}`)}</option>`).join('')}</select>${errSlot('caseId')}</div>
+        ${sheetFoot('Add to Candidate List')}`, (fd, form) => {
+        const c = caseById(fd.get('caseId'));
+        if (!c) return fieldError(form, 'caseId', 'Choose one of your open cases.');
+        if (c.candidates.some((y) => y.name === x.name)) return fieldError(form, 'caseId', `${x.name} is already in the candidate list of ${c.id}.`);
+        c.candidates.push({ id: `js${Date.now()}`, name: x.name, ic: '000000000000', source: 'Jobseeker Management', education: x.education, phone: x.phone, email: x.email, profile: x.phone && x.email ? 'complete' : 'incomplete', sentAt: null });
+        log(c, `Added ${x.name} from Jobseeker Management (${x.id})`);
+        save(); toast(`Added to ${c.id}.`);
+      });
+    },
+  });
+
   function proofField(optional = false) {
     return `<div class="field"><span class="field__label">Interview proof${optional ? ' (optional)' : ''}</span>
       <label class="drop">${icon('upload', 22)}<span id="proof-name">Upload attendance sheet or photo</span><small>PDF or image, up to 5 MB</small>
@@ -1838,7 +1949,7 @@
   }
 
   function resetUi() {
-    Object.assign(ui, { query: '', filter: 'all', sort: 'ageing', slaOnly: false, supOfficer: 'all', alertFilter: 'All', candSel: {}, checklist: {}, cat: 'all', rkQuery: '', rkFilter: 'all', nzQuery: '', nzFilter: 'all' });
+    Object.assign(ui, { query: '', filter: 'all', sort: 'ageing', slaOnly: false, supOfficer: 'all', alertFilter: 'All', candSel: {}, checklist: {}, jsTab: 'all', jsQuery: '', cat: 'all', rkQuery: '', rkFilter: 'all', nzQuery: '', nzFilter: 'all' });
     ui.selected = new Set();
   }
 
@@ -1874,12 +1985,14 @@
     if (t.matches('[data-digits]')) t.value = t.value.replace(/\D/g, '').slice(0, 12);
     if (t.dataset.input === 'query') { ui.query = t.value; render(); }
     if (t.dataset.input === 'rkQuery') { ui.rkQuery = t.value; render(); }
+    if (t.dataset.input === 'jsQuery') { ui.jsQuery = t.value; render(); }
     if (t.dataset.input === 'nzQuery') { ui.nzQuery = t.value; render(); }
   });
   document.addEventListener('change', (e) => {
     const t = e.target; const k = t.dataset.change;
     if (k === 'sup-officer') { ui.supOfficer = t.value; render(); }
     if (k === 'report-month') { ui.reportMonth = t.value; render(); }
+    if (k === 'js-type') { const ob = t.value === 'ob'; document.getElementById('js-ob').hidden = !ob; const src = t.form.source; src.disabled = ob; if (ob) src.value = 'ASSIST / OB'; }
     if (k === 'nz-unit') { const sel = document.getElementById('nz-subcategory'); const list = D.INSPECTION.UNITS[t.value] || []; sel.disabled = !list.length; sel.innerHTML = `<option value="">${list.length ? 'Select…' : 'Choose a unit first'}</option>${list.map((x) => `<option>${esc(x)}</option>`).join('')}`; }
     if (k === 'nz-files') { const names = [...t.files].map((f) => `${f.name} (${(f.size / 1024).toFixed(1)} KB)`).join(' · '); document.getElementById('nz-file-names').textContent = names; }
     if (k === 'rk-case') { const c = caseById(t.value); const f = t.form; if (c) { f.employer.value = c.employer; f.position.value = c.title; } f.employer.readOnly = !!c; f.position.readOnly = !!c; }

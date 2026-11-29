@@ -39,12 +39,14 @@ Added from PERKESO Report Card V2.5, as in the web demo's version 2:
 - **Special referrals (Rujukan Khas):** for RS officers and the supervisor. HQ registers and assigns referrals on the web. RE officers see the menu with a notice that their access is not configured yet.
 - **ES inspection (Naziran ES):** raise a report with evidence files and links, and follow its status. The Naziran ES officer updates the status on the web.
 - **Reports** for officers and the supervisor.
+- **Jobseeker Management** (Pencari Kerja in the Report Card), in the bottom bar: new candidates, jobseeker records and OB – LOE people, a profile summary, an add and edit form with OB – LOE fields, and sending a person to a case. Officers add and edit; the supervisor can only view.
+- Menu labels and screen titles are in Title Case.
 - **Reassignment records** are no longer a menu item. The supervisor still reassigns from the work basket, and the case history keeps each move.
 - Extra mock records, so each type of figure an officer or PAPD officer sees shows between 2 and 7. Totals, and supervisor and PAPD admin figures that add up several officers, can be higher.
 
 ## How the mobile app differs from the web dashboard
 
-- Bottom navigation (Home, Work basket, Alerts, Profile) instead of a sidebar.
+- Bottom navigation instead of a sidebar: Home, Work Basket, Jobseeker Management and Profile in Recruitment, and Home, Work Basket, Alerts and Profile in PAPD. Alerts are always one tap away from the bell at the top.
 - Case sections are tabs, and actions open as sheets from the bottom of the screen.
 - One sign-in for officers who work in two departments, with **Switch department** in the profile.
 - Push-style alerts that open the case they are about.

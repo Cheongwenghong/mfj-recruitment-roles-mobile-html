@@ -200,6 +200,7 @@ svg { flex: none; }
   padding-block: 4px;
 }
 .tabbar a[aria-current='page'] { color: var(--blue); font-weight: 600; }
+.tabbar a span:not(.tabbar__badge) { text-align: center; line-height: 1.15; }
 .tabbar__badge {
   position: absolute;
   inset-block-start: 0;

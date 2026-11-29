@@ -75,6 +75,7 @@
     db.referrals = referrals();
     db.interventions = interventions(db.referrals);
     db.inspections = inspections();
+    db.jobseekerRecords = jobseekers();
     addAlerts(db);
     db.next = { rk: 21, int: 41, nz: 31 };
     return db;
@@ -384,6 +385,26 @@
       });
     }
     return out;
+  }
+
+  /** Jobseeker Management (Pencari Kerja in Report Card V2.5): the same people as the web demo. */
+  function jobseekers() {
+    const j = (id, name, type, education, source, state, salary, experience, phone, email, score, status, summary, at, by, ob = {}) =>
+      ({ id, name, type, education, source, state, salary, experience, phone, email, score, status, summary, createdAt: at, createdBy: by, ...ob });
+    return [
+      j('C-101', 'Nur Aina binti Hassan', 'new', "Bachelor's degree", 'MYFutureJobs', 'Selangor', 4800, '3 years', '012-7781234', 'nuraina.h@example.my', 82, 'In process', 'Business analyst with 3 years in retail banking. Strong in SQL and reporting.', '2026-11-02T10:00', 'Siti Aminah binti Yusof'),
+      j('C-102', 'Amir Hakim bin Daud', 'existing', 'Diploma', 'IPE', 'Johor', 3000, '5 years', '016-3398877', 'amir.hakim@example.my', 90, 'In process', 'Warehouse operations, SAP and a forklift licence.', '2026-10-11T14:00', 'Siti Aminah binti Yusof'),
+      j('C-103', 'Kavitha a/p Selvam', 'new', 'STPM', 'Career carnival', 'Perak', 2500, '2 years', '017-5540921', 'kavitha.s@example.my', 43, 'Unsuccessful', 'Customer service, 2 years. Did not pass the employer interview.', '2026-10-20T09:00', 'Ahmad Faiz bin Rahman'),
+      j('C-104', 'Muhammad Danish bin Azlan', 'existing', "Bachelor's degree", 'MYFutureJobs', 'Selangor', 5500, '4 years', '012-4456781', 'danish.a@example.my', 75, 'Successful', 'Network engineer. Placed with Syarikat Maju Teknologi.', '2026-09-15T10:00', 'Lim Wei Ming'),
+      j('C-105', 'Lim Wei Jun', 'new', 'Diploma', 'MYFutureJobs', 'Pulau Pinang', 4000, '2 years', '016-2219087', 'weijun.lim@example.my', 70, 'Successful', 'Production technician with SMT line experience.', '2026-10-28T11:00', 'Ahmad Faiz bin Rahman'),
+      j('C-106', 'Dayang Nurul binti Jaini', 'existing', 'Diploma', 'Career carnival', 'Sarawak', 4100, '3 years', '019-3304471', 'dayang.n@example.my', 67, 'Unsuccessful', 'Accounts assistant, 3 years. Prefers Kuching.', '2026-10-05T09:00', 'Siti Aminah binti Yusof'),
+      j('C-107', 'Ahmad Hakim bin Salleh', 'ob', 'Diploma', 'ASSIST / OB', 'Selangor', 4500, '5 years', '013-7788120', 'ahmad.hakim@example.my', 64, 'In process', 'Lost his job in a logistics closure. Looking for supervisor roles.', '2026-11-20T09:00', 'Siti Aminah binti Yusof',
+        { obAction: 'Profiling in the work basket', obOfficer: 'Siti Aminah binti Yusof', obDate: '2026-11-20' }),
+      j('C-108', 'Siti Sarah binti Kamal', 'ob', "Bachelor's degree", 'ASSIST / OB', 'Johor', 8000, '7 years', '011-2309871', 'sitisarah.k@example.my', 78, 'In process', 'Finance manager, 7 years. Open to Iskandar Puteri.', '2026-11-21T10:00', 'Lim Wei Ming',
+        { obAction: 'Profile sent to the employer', obOfficer: 'Lim Wei Ming', obDate: '2026-11-21', obEmployer: 'RC-2026-000420 · Awan Digital Sdn Bhd' }),
+      j('C-109', 'Rajesh a/l Kumar', 'ob', 'SPM', 'ASSIST / OB', 'Selangor', 2600, '6 years', '014-7765432', 'rajesh.k@example.my', 58, 'Successful', 'Forklift operator. Started work after profile sending.', '2026-11-08T10:00', 'Ahmad Faiz bin Rahman',
+        { obAction: 'Profiling and profile sending', obOfficer: 'Ahmad Faiz bin Rahman', obDate: '2026-11-10', obEmployer: 'RC-2026-000377 · Pelabuhan Logistik Bhd' }),
+    ];
   }
 
   function addAlerts(db) {
