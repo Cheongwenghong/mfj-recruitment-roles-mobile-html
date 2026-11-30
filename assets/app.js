@@ -755,11 +755,13 @@
     const pct = Math.min(100, Math.round((c.ageing / sla) * 100));
     const late = c.ageing - sla;
     const contactBy = c.contact ? (c.contact.by === session.user ? 'You' : officer(c.contact.by).name) : '';
-    const canAct = isHandling(c) && isOpen(c) && !['Sent to PAPD', 'PAPD result returned'].includes(c.status);
+    // As on the web: the handling officer or a supervisor records employer contact on any case that is not closed.
+    const canAct = isHandling(c) && isOpen(c);
     const notes = officerNotes(c);
     const cvs = rkAccess() === 'none' ? null : db.interventions.filter((i) => i.caseId === c.id);
+    const caseActions = isHandling(c) && isOpen(c) ? `<div class="row">${role() === 'sup' ? `<button type="button" class="btn btn--primary btn--sm" data-act="case-reassign" data-id="${esc(c.id)}">Reassign</button>` : ''}<button type="button" class="btn btn--ghost btn--sm" data-act="edit-job-order" data-id="${esc(c.id)}">Edit Job Order</button></div>` : '';
     const body = `
-      <section class="card"><div class="card__head"><h2 class="card__title">Case details</h2>${isHandling(c) && isOpen(c) ? `<button type="button" class="btn btn--ghost btn--sm" data-act="edit-job-order" data-id="${esc(c.id)}">Edit Job Order</button>` : ''}</div><div class="details">
+      <section class="card"><div class="card__head"><h2 class="card__title">Case details</h2></div>${caseActions}<div class="details">
         ${detail('Category', c.category)}${detail('Hiring type', c.hiring)}${detail('Salary', rm(c.salary))}${detail('Officer group', c.group)}
         ${detail('Job location', c.state)}${detail('Posts requested', c.posts)}${detail('Assignment', c.assignment)}${detail('Date assigned', fmtDT(c.assignedAt))}${detail('Industry (MSIC)', c.msic)}
         ${detail('ASSIST code', assistCode(c))}${detail('Job order source', jobOrderSource(c))}${detail('Profiles sent', sentOf(c))}
@@ -853,11 +855,16 @@
       ${canAct ? `<button type="button" class="btn ${!reached ? 'btn--primary' : 'btn--ghost'} btn--block" data-act="contact" data-id="${esc(c.id)}">${k ? 'Record another contact' : 'Record employer contact'}</button>` : ''}</section>`;
   }
 
+  const CAND_EDU = ['SPM', 'STPM', 'Certificate', 'Diploma', 'Degree', 'Master', 'PhD'];
+  const OKU = ['None', 'Hearing', 'Visual', 'Physical', 'Learning', 'Speech', 'Mental', 'Multiple'];
+  /** Jobseeker records use longer education names; the candidate list uses the short ones. */
+  const toCandEdu = (e) => ({ "Bachelor's degree": 'Degree', "Master's degree": 'Master' })[e] || (CAND_EDU.includes(e) ? e : 'Diploma');
   const PROFILE_PILL = { complete: pill('Profile complete', 'green'), incomplete: pill('Profile incomplete', 'amber'), registration: pill('Registration link sent', 'blue') };
 
   function caseCandidates(c) {
     const sel = ui.candSel[c.id] || (ui.candSel[c.id] = []);
-    const canAct = isHandling(c) && ['In progress', 'Waiting for interview result', 'New'].includes(c.status);
+    // As on the web: the handling officer or a supervisor adds, edits and sends candidates on any case that is not closed.
+    const canAct = isHandling(c) && isOpen(c);
     const sent = c.candidates.filter((x) => x.sentAt).length;
     const items = c.candidates.map((x) => {
       const selectable = canAct && !x.sentAt && x.profile === 'complete';
@@ -865,16 +872,15 @@
       return `<div class="cand${on ? ' cand--on' : ''}">
         ${canAct ? `<input class="check" type="checkbox" data-act="select-cand" data-case="${esc(c.id)}" data-id="${x.id}" aria-label="Select ${esc(x.name)}"${on ? ' checked' : ''}${selectable ? '' : ' disabled'}>` : ''}
         <div style="flex:1;min-inline-size:0"><p class="cand__name">${esc(x.name)}</p><p class="cand__meta">${esc(maskIC(x.ic))} · ${esc(x.source)}</p>
-        <div class="chips">${x.result ? pill(x.result, x.result === 'Hired' ? 'green' : 'red') : x.interview ? pill('Interview set', 'amber') : ''}${x.sentAt ? pill(`Sent ${fmtDM(x.sentAt)}`, '') : pill('Not sent')}${PROFILE_PILL[x.profile]}${pill(x.education)}</div></div></div>`;
+        <div class="chips">${x.result ? pill(x.result, x.result === 'Hired' ? 'green' : 'red') : x.interview ? pill('Interview set', 'amber') : ''}${x.sentAt ? pill(`Sent ${fmtDM(x.sentAt)}`, '') : pill('Not sent')}${PROFILE_PILL[x.profile]}${pill(x.education)}</div>
+        <div class="row" style="margin-block-start:8px"><button type="button" class="link-btn" data-act="cand-view" data-case="${esc(c.id)}" data-id="${esc(x.id)}">View details</button>${canAct ? `<span class="sub">·</span><button type="button" class="link-btn" data-act="cand-edit" data-case="${esc(c.id)}" data-id="${esc(x.id)}">Edit</button>` : ''}</div></div></div>`;
     }).join('');
     const body = `<div class="stats">${stat('Candidates', c.candidates.length)}${stat('Sent to employer', sent)}</div>
-      ${c.status === 'New' && isHandling(c) ? notice('amber', 'clock', 'Record the employer contact first. The case then moves to In progress and you can build the candidate list.') : ''}
+      ${c.status === 'New' && canAct ? `${notice('amber', 'clock', 'Reaching the employer moves the case from New to In progress. An unanswered call is kept as an attempt.')}<button type="button" class="btn btn--ghost btn--block" data-act="contact" data-id="${esc(c.id)}">Record employer contact</button>` : ''}
       <div class="list">${items || empty('No candidates yet.')}</div>
       ${canAct ? '<p class="sub">Select candidates with a complete profile, then send them to the employer. The first and final profile-sent dates are recorded.</p>' : ''}`;
-    let footer = '';
-    if (canAct && c.status === 'New') footer = `<button type="button" class="btn btn--primary" data-act="contact" data-id="${esc(c.id)}">Record employer contact</button>`;
-    else if (canAct) footer = `<button type="button" class="btn btn--ghost" data-act="add-cand" data-id="${esc(c.id)}">Add candidate</button>
-      <button type="button" class="btn btn--primary" data-act="send-cands" data-id="${esc(c.id)}"${sel.length ? '' : ' disabled'}>${sel.length ? `Send ${sel.length} to employer` : 'Send to employer'}</button>`;
+    const footer = canAct ? `<button type="button" class="btn btn--ghost" data-act="add-cand" data-id="${esc(c.id)}">＋ Add Candidate</button>
+      <button type="button" class="btn btn--primary" data-act="send-cands" data-id="${esc(c.id)}"${sel.length ? '' : ' disabled'}>${sel.length ? `Send ${sel.length} to employer` : 'Send to employer'}</button>` : '';
     return { body, footer };
   }
 
@@ -893,8 +899,8 @@
         ${late ? notice('amber', 'clock', `Reminder sent to the employer on ${esc(fmtDM(i.reminderAt))}. You can now record the results on their behalf.`) : ''}
         ${done && i.resultsBy ? `<p class="sub">Results recorded by ${esc(i.resultsBy)}.</p>` : ''}
         <div class="row row--between"><span class="field__label">Interview proof</span>${i.proof ? `<span class="file">${icon('file', 14)}${esc(i.proof)}</span>` : pill('Not uploaded', 'red')}</div>
-        ${can && (!i.proof || late) ? `<div class="row">${!i.proof ? `<button type="button" class="btn btn--ghost" style="flex:1" data-act="upload-proof" data-id="${esc(c.id)}" data-i="${i.id}">Upload proof</button>` : ''}
-          ${late ? `<button type="button" class="btn btn--primary" style="flex:1" data-act="record-results" data-id="${esc(c.id)}" data-i="${i.id}">Record results</button>` : ''}</div>` : ''}
+        ${can ? `<div class="row"><button type="button" class="btn btn--ghost" style="flex:1" data-act="upload-proof" data-id="${esc(c.id)}" data-i="${i.id}">${i.proof ? 'Replace proof' : 'Upload proof'}</button>
+          ${late ?`<button type="button" class="btn btn--primary" style="flex:1" data-act="record-results" data-id="${esc(c.id)}" data-i="${i.id}">Record results</button>` : ''}</div>` : ''}
         ${can && !done && !late ? '<p class="field__hint">The employer records the results. You can record them on the employer’s behalf if they are late after the reminder.</p>' : ''}
       </section>`;
     }).join('');
@@ -1704,9 +1710,11 @@
         <div id="lookup-result" aria-live="polite"></div><input type="hidden" name="found" value="">
         <div class="field"><label class="field__label" for="f-name">Name</label><input class="input" id="f-name" name="name" autocomplete="off">${errSlot('name')}</div>
         <div class="grid-2"><div class="field"><label class="field__label" for="f-phone">Phone</label><input class="input" id="f-phone" name="phone" type="tel" inputmode="tel"></div>
-          <div class="field"><label class="field__label" for="f-edu">Education</label><select class="select" id="f-edu" name="education">${['SPM', 'Certificate', 'Diploma', 'Degree', 'Master'].map((x) => `<option${x === 'Diploma' ? ' selected' : ''}>${x}</option>`).join('')}</select></div></div>
+          <div class="field"><label class="field__label" for="f-edu">Education</label><select class="select" id="f-edu" name="education">${CAND_EDU.map((x) => `<option${x === 'Diploma' ? ' selected' : ''}>${x}</option>`).join('')}</select></div></div>
         <div class="field"><label class="field__label" for="f-mail">Email</label><input class="input" id="f-mail" name="email" type="email" inputmode="email"></div>
-        <div class="field"><label class="field__label" for="f-src">Source</label><select class="select" id="f-src" name="source">${['MYFutureJobs applicant', 'Talent bank', 'Bulk upload', 'Manual entry'].map((x) => `<option>${x}</option>`).join('')}</select></div>
+        <div class="field"><label class="field__label" for="f-oku">OKU category</label><select class="select" id="f-oku" name="oku">${OKU.map((x) => `<option>${x}</option>`).join('')}</select></div>
+        <div class="field"><label class="field__label" for="f-src">Source</label><select class="select" id="f-src" name="source" data-change="cand-source">${['MYFutureJobs applicant', 'Jobseeker Management', 'Talent bank', 'Bulk upload', 'Manual entry'].map((x) => `<option>${x}</option>`).join('')}</select></div>
+        <div class="field" id="cand-js" hidden><label class="field__label" for="f-js">Jobseeker</label><select class="select" id="f-js" name="js" data-change="cand-js"><option value="">Select…</option>${db.jobseekerRecords.map((j) => `<option value="${esc(j.id)}">${esc(`${j.id} · ${j.name}`)}</option>`).join('')}</select>${errSlot('js')}<p class="field__hint">Fills in the name, phone, e-mail and education from the jobseeker record.</p></div>
         ${sheetFoot('Add to list')}`, (fd, form) => {
         const ic = String(fd.get('ic') || '');
         if (!/^\d{12}$/.test(ic)) return fieldError(form, 'ic', 'Enter the 12-digit IC number.');
@@ -1714,9 +1722,12 @@
         if (c.candidates.some((x) => x.ic === ic)) return fieldError(form, 'ic', 'This person is already on the candidate list.');
         const name = String(fd.get('name') || '').trim();
         if (!name) return fieldError(form, 'name', 'Enter the candidate’s name.');
+        const source = fd.get('source');
+        const js = source === 'Jobseeker Management' ? db.jobseekerRecords.find((j) => j.id === fd.get('js')) : null;
+        if (source === 'Jobseeker Management' && !js) return fieldError(form, 'js', 'Choose a jobseeker.');
         const reg = D.REGISTERED[ic];
-        const profile = reg ? (reg.complete ? 'complete' : 'incomplete') : 'registration';
-        c.candidates.push({ id: `c${Date.now()}`, name, ic, source: fd.get('source'), education: fd.get('education'), phone: fd.get('phone'), email: fd.get('email'), profile, sentAt: null });
+        const profile = reg ? (reg.complete ? 'complete' : 'incomplete') : js && fd.get('phone') && fd.get('email') ? 'complete' : 'registration';
+        c.candidates.push({ id: `c${Date.now()}`, name, ic, source, education: fd.get('education'), phone: fd.get('phone'), email: fd.get('email'), oku: fd.get('oku'), profile, sentAt: null, ...(js ? { jobseekerId: js.id } : {}) });
         log(c, `Added ${name} to the candidate list${profile === 'registration' ? '. Registration link sent.' : profile === 'incomplete' ? '. Update-your-information notice sent.' : ''}`);
         save(); toast(`${name} added to the candidate list.`);
       });
@@ -1728,10 +1739,10 @@
       const reg = D.REGISTERED[ic];
       f.found.value = ic;
       if (reg) {
-        f.name.value = reg.name; f.phone.value = reg.phone; f.email.value = reg.email; f.education.value = reg.education; f.source.value = 'MYFutureJobs applicant';
+        f.name.value = reg.name; f.phone.value = reg.phone; f.email.value = reg.email; f.education.value = reg.education; if (f.source.value !== 'Jobseeker Management') f.source.value = 'MYFutureJobs applicant';
         out.innerHTML = reg.complete ? notice('green', 'ok', `Found in MYFutureJobs: ${esc(reg.name)}. Profile complete.`) : notice('amber', 'info', `Found in MYFutureJobs: ${esc(reg.name)}. Some details are missing, so an “update your information” notice will be sent.`);
       } else {
-        f.name.value = ''; f.phone.value = ''; f.email.value = ''; f.source.value = 'Manual entry';
+        if (f.source.value !== 'Jobseeker Management') { f.name.value = ''; f.phone.value = ''; f.email.value = ''; f.source.value = 'Manual entry'; }
         out.innerHTML = notice('blue', 'info', 'Not registered on MYFutureJobs. Enter the details. A short registration link will be sent to the candidate.');
         f.name.focus();
       }
@@ -1749,7 +1760,7 @@
     },
     'upload-proof': (el) => {
       const c = caseById(el.dataset.id); const i = c.interviews.find((x) => x.id === el.dataset.i);
-      openSheet(`${sheetHead('Upload interview proof', `Interview on ${esc(fmtDT(i.at))}. Upload the attendance sheet or a photo.`)}${proofField()}${sheetFoot('Upload')}`, (fd, form) => {
+      openSheet(`${sheetHead(i.proof ? 'Replace interview proof' : 'Upload interview proof', `Interview on ${esc(fmtDT(i.at))}. Upload the attendance sheet or a photo.`)}${proofField()}${sheetFoot('Upload')}`, (fd, form) => {
         const err = checkProof(fd.get('proof'));
         if (err) return fieldError(form, 'proof', err);
         i.proof = fd.get('proof').name;
@@ -2296,6 +2307,42 @@
         save(); toast('Job Order closed.');
       });
     },
+    'case-reassign': (el) => {
+      const c = caseById(el.dataset.id);
+      if (role() !== 'sup' || !canOpenCase(c) || !isOpen(c)) return;
+      ui.selected = new Set([c.id]);
+      ACTIONS.reassign();
+    },
+    'cand-view': (el) => {
+      const c = caseById(el.dataset.case); const x = c?.candidates.find((y) => y.id === el.dataset.id);
+      if (!x || !canOpenCase(c)) return;
+      const edit = isHandling(c) && isOpen(c);
+      const res = x.result || (x.interview ? 'Interview set' : x.sentAt ? 'Sent to employer' : 'Not sent');
+      openSheet(`${sheetHead(x.name, 'Candidate')}<div class="details">
+          ${detail('IC number', x.ic)}${detail('Phone', x.phone)}${detail('E-mail', x.email, true)}${detail('OKU category', x.oku || 'None')}${detail('Education level', x.education)}
+          ${detail('Candidate source', x.source)}${detail('Profile complete', x.profile === 'complete' ? 'Yes' : 'No')}${detail('Candidate file', x.file || '—')}${detail('Interview status', res)}
+          ${detail('Date sent to employer', x.sentAt ? fmtDT(x.sentAt) : '—', true)}${x.profile === 'registration' ? detail('Registration link', 'Sent – not yet registered', true) : ''}</div></div>
+        <div class="footer"><button type="button" class="btn btn--ghost" data-act="close-sheet">Close</button>${edit ? `<button type="button" class="btn btn--primary" data-act="cand-edit" data-case="${esc(c.id)}" data-id="${esc(x.id)}">Edit Candidate</button>` : ''}</div>`, null);
+    },
+    'cand-edit': (el) => {
+      const c = caseById(el.dataset.case); const x = c?.candidates.find((y) => y.id === el.dataset.id);
+      if (!x || !isHandling(c) || !isOpen(c)) return;
+      openSheet(`${sheetHead(`Edit ${x.name}`, esc(`${c.title} · ${c.id}`))}
+        ${inp('ic', 'IC number', x.ic, 'text', 'readonly')}
+        ${inp('name', 'Full name', x.name, 'text', 'maxlength="150" autocomplete="off"')}
+        <div class="grid-2">${inp('phone', 'Phone number', x.phone || '', 'tel', 'maxlength="15" inputmode="tel"')}${inp('email', 'E-mail', x.email || '', 'email', 'maxlength="100" inputmode="email"')}</div>
+        <div class="grid-2">${selectField('education', 'Education level', [...new Set([...CAND_EDU, x.education])], x.education)}${selectField('oku', 'OKU category', OKU, x.oku || 'None')}</div>
+        ${sheetFoot('Save Changes')}`, (fd, form) => {
+        const v = (k) => String(fd.get(k) || '').trim();
+        if (!v('name')) return fieldError(form, 'name', 'Enter the full name.');
+        if (v('phone') && !/^0\d{1,2}-?\d{7,8}$/.test(v('phone'))) return fieldError(form, 'phone', 'Enter a phone number such as 012-3456789.');
+        if (v('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) return fieldError(form, 'email', 'Enter an e-mail address such as you@example.com.');
+        Object.assign(x, { name: v('name'), phone: v('phone'), email: v('email'), education: v('education'), oku: v('oku') });
+        if (x.profile === 'incomplete' && x.phone && x.email) x.profile = 'complete';
+        log(c, `Updated candidate ${x.name}`);
+        save(); toast(`${x.name} updated.`);
+      });
+    },
     risk: (el) => { const k = el.dataset.k; const b = Number(el.dataset.b); ui.risk = ui.risk?.key === k && ui.risk.band === b ? null : { key: k, band: b }; ui.riskAll = false; render(); },
     'risk-clear': () => { ui.risk = null; render(); },
     'risk-all': () => { ui.riskAll = !ui.riskAll; render(); },
@@ -2426,7 +2473,9 @@
     const t = e.target; const k = t.dataset.change;
     if (k === 'sup-officer') { ui.supOfficer = t.value; ui.risk = null; render(); }
     if (k === 'alloc-state') (ui.alloc ||= { salary: '7500', state: 'Selangor', result: '' }).state = t.value;
-    if (k === 'referral-status') document.getElementById('placement-proof').hidden = t.value !== 'Successful';
+    if (k === 'cand-source') { const on = t.value === 'Jobseeker Management'; document.getElementById('cand-js').hidden = !on; }
+    if (k === 'cand-js') { const j = db.jobseekerRecords.find((y) => y.id === t.value); const f = t.form; if (j) { f.name.value = j.name; f.phone.value = j.phone || ''; f.email.value = j.email || ''; f.education.value = toCandEdu(j.education); } }
+    if (k === 'referral-status')document.getElementById('placement-proof').hidden = t.value !== 'Successful';
     if (k === 'report-month') { ui.reportMonth = t.value; render(); }
     if (k === 'js-type') { const ob = t.value === 'ob'; document.getElementById('js-ob').hidden = !ob; const src = t.form.source; src.disabled = ob; if (ob) src.value = 'ASSIST / OB'; }
     if (k === 'nz-unit') { const sel = document.getElementById('nz-subcategory'); const list = D.INSPECTION.UNITS[t.value] || []; sel.disabled = !list.length; sel.innerHTML = `<option value="">${list.length ? 'Select…' : 'Choose a unit first'}</option>${list.map((x) => `<option>${esc(x)}</option>`).join('')}`; }
