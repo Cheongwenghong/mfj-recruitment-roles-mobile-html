@@ -4,7 +4,7 @@
   'use strict';
 
   const D = window.MFJ_DATA;
-  const DB_KEY = 'mfj-recruitment-mobile-db-v3';
+  const DB_KEY = 'mfj-recruitment-mobile-db-v4';
   const SESSION_KEY = 'mfj-recruitment-mobile-session';
 
   // ---------- State ----------
@@ -353,9 +353,9 @@
       <ul class="legend">${slices.map((x) => `<li><a href="${esc(x.href)}"><i style="background:${x.color}"></i><span>${esc(x.label)}</span><b>${x.value}</b></a></li>`).join('')}</ul></div>`;
   }
   /** Horizontal bars on one scale, with the value written beside each bar. */
-  function bars(rows, max) {
+  function bars(rows, max, cls = '') {
     const top = Math.max(1, max ?? Math.max(...rows.map((x) => x.value)));
-    return `<ul class="mbars">${rows.map((x) => {
+    return `<ul class="mbars${cls ? ` ${cls}` : ''}">${rows.map((x) => {
       const inner = `<span class="mbars__label">${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span><span class="mbars__track"><span class="mbars__fill mbars__fill--${x.tone || 'blue'}" style="inline-size:${Math.min(100, (x.value / top) * 100)}%"></span></span><span class="mbars__value${x.tone === 'red' ? ' text-red' : ''}">${esc(x.text ?? x.value)}</span>`;
       return `<li>${x.href ? `<a href="${esc(x.href)}">${inner}</a>` : `<span>${inner}</span>`}</li>`;
     }).join('')}</ul>`;
@@ -411,14 +411,15 @@
   }
 
   /** Grouped vertical bars: one group per month, one bar per series. */
-  function monthBars(months, series) {
+  function monthBars(months, series, { title = 'Monthly activity', values = false } = {}) {
     const top = Math.max(1, ...series.flatMap((s) => s.data));
     const W = 300; const H = 150; const base = 128; const gw = W / months.length; const bw = Math.min(14, (gw - 16) / series.length);
     const bars = months.map((m, mi) => series.map((s, si) => {
       const h = (s.data[mi] / top) * (base - 14); const x = mi * gw + (gw - bw * series.length) / 2 + si * bw;
-      return `<rect x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${s.color}"><title>${esc(`${m.label} · ${s.name}: ${s.data[mi]}`)}</title></rect>`;
+      return `<rect x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${s.color}"><title>${esc(`${m.label} · ${s.name}: ${s.data[mi]}`)}</title></rect>`
+        + (values ? `<text x="${(x + (bw - 2) / 2).toFixed(1)}" y="${(base - h - 3).toFixed(1)}" text-anchor="middle" class="month-bars__value">${s.data[mi]}</text>` : '');
     }).join('') + `<text x="${(mi * gw + gw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="month-bars__label">${esc(m.label)}</text>`).join('');
-    return `<svg viewBox="0 0 ${W} ${H}" class="month-bars" role="img" aria-label="${esc(`Monthly activity: ${series.map((s) => `${s.name} ${s.data.join(', ')}`).join('; ')}`)}">
+    return `<svg viewBox="0 0 ${W} ${H}" class="month-bars" role="img" aria-label="${esc(`${title}: ${series.map((s) => `${s.name} ${s.data.join(', ')}`).join('; ')}`)}">
       <line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"/>${bars}</svg>
       <ul class="stack-legend">${series.map((s) => `<li><i style="background:${s.color}"></i>${esc(s.name)}</li>`).join('')}</ul>`;
   }
@@ -549,9 +550,138 @@
   }
   const isNov = (iso) => iso.startsWith(ui.reportMonth);
 
+  // ----- PAPD dashboard charts, as on the web: donuts, review target risk, priority list, funnels, posts and module charts -----
+  const REVIEW_BANDS = [['over', 'Past target', 'Past target'], ['soon', '0–1 days left', 'Due in 0–1 days'], ['next', '2–3 days left', 'Due in 2–3 days'], ['ok', '4+ days left', '4+ days left']];
+  const reviewBand = (left) => (left < 0 ? 0 : left <= 1 ? 1 : left <= 3 ? 2 : 3);
+  const AMBER = '#e7a21a';
+  const isUnderReview = (p) => ['To recommend', 'To certify'].includes(p.stage);
+  const holderOf = (p) => (p.stage === 'To certify' ? p.cert : p.rec);
+  const donutPanel = (title, note, slices, unit) => `<section class="card"><h2 class="card__title">${title}</h2><p class="sub">${note}</p>${donut(slices, slices.reduce((n, x) => n + x.value, 0), title, unit)}</section>`;
+  const funnelCard = (title, note, stages) => `<section class="card"><h2 class="card__title">${title}</h2><p class="sub">${note}</p>
+    ${bars(stages.map(([label, value], i) => ({ label, value, text: i ? `${value} · ${pct(value, stages[i - 1][1])}%` : value })))}${numbers(['Stage', 'Cases'], stages)}</section>`;
+  const slice = (label, value, color, f) => ({ label, value, color, href: `#/basket?f=${f}` });
+  const sumOf = (rows, f) => rows.reduce((n, p) => n + f(p), 0);
+  /** Weekdays after the first date, up to and including the second. */
+  function weekdaysBetween(from, to) {
+    const day = new Date(`${from.slice(0, 10)}T12:00`); const end = new Date(`${to.slice(0, 10)}T12:00`); let n = 0;
+    while (day < end) { day.setDate(day.getDate() + 1); if (day.getDay() % 6) n++; }
+    return n;
+  }
+
+  function papdAdminCharts(all) {
+    const target = D.RULES.papdTargetDays;
+    const open = all.filter(isUnderReview).map((p) => { const left = target - p.workingDays; return { p, left, band: reviewBand(left), key: holderOf(p) }; });
+    const late = open.filter((x) => x.left < 0).length;
+    const count = (k, b) => open.filter((x) => x.key === k && x.band === b).length;
+    const totalOf = (k) => open.filter((x) => x.key === k).length;
+    const keys = [...new Set(open.map((x) => x.key))].sort((a, b) => count(b, 0) - count(a, 0) || totalOf(b) - totalOf(a));
+    const rowName = (k) => papdOfficer(k).name;
+    if (ui.risk && !keys.includes(ui.risk.key)) ui.risk = null;
+    const cell = ui.risk;
+    const urgent = open.filter((x) => (cell ? x.key === cell.key && x.band === cell.band : x.band <= 1)).sort((a, b) => a.left - b.left);
+    const at = (stage) => all.filter((p) => p.stage === stage).length;
+    const decided = all.filter((p) => p.decision);
+    const supported = decided.filter((p) => p.decision.result === 'Supported').length;
+    const stages = [['Received', all.length], ['Needs PAPD review', all.filter((p) => !p.exempt).length], ['Recommended', all.filter((p) => p.recommendation).length], ['Certified', decided.length], ['Supported', supported]];
+
+    const posts = [...new Set(all.map((p) => p.employer))].map((name) => {
+      const rows = all.filter((p) => p.employer === name);
+      return { name, asked: sumOf(rows, (p) => p.posts), done: sumOf(rows.filter((p) => !isUnderReview(p)), (p) => p.posts) };
+    }).sort((a, b) => b.asked - a.asked);
+
+    // Running totals a fortnight ago, a week ago and today
+    const points = [14, 7, 0].map((back) => {
+      const t = new Date(`${D.TODAY}T12:00`); t.setDate(t.getDate() - back);
+      const key = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+      return { key, label: back ? `By ${t.getDate()} ${MONTHS[t.getMonth()]}` : 'Today' };
+    });
+    // Cases endorsed during this demo session are dated today.
+    const upTo = (dates) => points.map((x) => dates.filter((v) => v && (x.label === 'Today' || v.slice(0, 10) <= x.key)).length);
+    const progress = [
+      { name: 'Cases received', color: 'var(--blue)', data: upTo(all.map((p) => p.received)) },
+      { name: 'Recommendations', color: AMBER, data: upTo(all.map((p) => p.recommendation?.at)) },
+      { name: 'Letters issued', color: 'var(--green)', data: upTo(all.map((p) => p.letter?.date)) },
+    ];
+
+    // Average working days each officer took to finish their review stage
+    const done = [
+      ...all.filter((p) => p.recommendation).map((p) => ({ who: p.rec, days: weekdaysBetween(p.received, p.recommendation.at) })),
+      ...all.filter((p) => p.recommendation && p.decision).map((p) => ({ who: p.cert, days: weekdaysBetween(p.recommendation.at, p.decision.at) })),
+    ];
+    const averages = [...new Set(done.map((x) => x.who))].map((who) => {
+      const rows = done.filter((x) => x.who === who);
+      return [rowName(who), Math.round((sumOf(rows, (x) => x.days) / rows.length) * 10) / 10];
+    }).sort((a, b) => b[1] - a[1]);
+
+    const top = `${late ? `<div class="notice notice--red" role="status">${icon('sla', 18)}<div style="flex:1"><b>${plural(late, 'case needs', 'cases need')} attention</b><br>Over the review target of ${target} working days in a stage.<br><a class="link-btn" href="#/basket?f=late">View cases past target</a></div></div>` : ''}
+      ${donutPanel('Cases by Review Target Position', 'Every PAPD case. Choose a row to open the cases.', [
+        slice('Open – past target', late, 'var(--red)', 'late'), slice('Open – within target', open.length - late, 'var(--blue)', 'within'), slice('Completed', all.length - open.length, GREY, 'completed'),
+      ], 'cases')}
+      ${donutPanel('Cases by Stage', 'Where every PAPD case is now.', [
+        slice('To recommend', at('To recommend'), 'var(--blue)', 'recommend'), slice('To certify', at('To certify'), AMBER, 'certify'), slice('Letter issued', at('Letter issued'), 'var(--green)', 'letter'), slice('Exempt', at('Exempt'), TEAL, 'exempt'),
+      ], 'cases')}
+      <section class="card"><h2 class="card__title">Review Target Risk by Officer</h2><p class="sub">Open cases by working days left in the ${target}-day review target. Choose a part of a bar to list its cases below.</p>
+        <dl class="risk-sums">${REVIEW_BANDS.map(([k, , short], i) => `<div class="risk-sums__item risk-sums__item--${k}"><dt>${short}</dt><dd>${open.filter((x) => x.band === i).length}</dd></div>`).join('')}</dl>
+        ${keys.length ? stackRows(keys.map((k) => ({ key: k, name: rowName(k), counts: REVIEW_BANDS.map((_, b) => count(k, b)) })), { legend: REVIEW_BANDS.map((b) => b[1]), tones: REVIEW_BANDS.map((b) => b[0]), act: 'risk' }) : empty('No open cases.')}
+        ${numbers(['Officer', ...REVIEW_BANDS.map((b) => b[1])], keys.map((k) => [rowName(k), ...REVIEW_BANDS.map((_, b) => count(k, b))]))}</section>
+      <section class="card"><div class="card__head"><h2 class="card__title">Priority List</h2>${cell ? '<button type="button" class="link-btn" data-act="risk-clear">Show past target and due soon</button>' : ''}</div>
+        <p class="sub" role="status">${esc(cell ? `${rowName(cell.key)} · ${REVIEW_BANDS[cell.band][1]}` : 'Cases past the review target and cases due within 1 working day, most urgent first.')} (${urgent.length})</p>
+        <div class="list">${(ui.riskAll ? urgent : urgent.slice(0, 8)).map(({ p, left, key }) => `<a class="case-card" href="#/papd/${encodeURIComponent(p.id)}">
+          <span class="case-card__top"><span class="case-card__ref">${esc(p.id)}</span>${pill(left < 0 ? `${plural(-left, 'day')} past target` : left === 0 ? 'Due today' : `${plural(left, 'day')} left`, left < 0 ? 'red' : left <= 1 ? 'amber' : 'green')}</span>
+          <p class="case-card__title">${esc(p.title)}</p><p class="case-card__meta">${esc(p.employer)} · ${esc(rowName(key))}</p>
+          <p class="case-card__meta">Next: ${p.stage === 'To certify' ? 'Certify the recommendation' : 'Review and recommend'} · ${plural(p.posts, 'post')} asked</p></a>`).join('') || empty('No open case is past the review target or due soon.')}</div>
+        ${urgent.length > 8 ? `<button type="button" class="link-btn" data-act="risk-all">${ui.riskAll ? 'Show the 8 most urgent' : `Show all ${urgent.length}`}</button>` : ''}</section>
+      ${funnelCard('PAPD Funnel', 'From a case received to a supported decision. The percentage is the share carried over from the stage above.', stages)}
+      <section class="card"><h2 class="card__title">Posts by Employer</h2><p class="sub">Posts asked in PAPD cases, split into decided (letter issued or exempt) and still under review.</p>
+        ${stackRows(posts.map((x) => ({ key: x.name, name: x.name, total: `${pct(x.done, x.asked)}% decided`, counts: [x.done, x.asked - x.done] })), { legend: ['Decided', 'Under review'], tones: ['filled', 'open'] })}
+        ${numbers(['Employer', 'Decided', 'Posts asked'], posts.map((x) => [x.name, x.done, x.asked]))}</section>`;
+
+    const modules = `<h2 class="h2">Across Your Modules</h2>
+      <section class="card"><h2 class="card__title">Progress Over the Last 2 Weeks</h2><p class="sub">Running totals of PAPD cases received, recommendations made and letters issued.</p>
+        ${monthBars(points, progress, { title: 'Progress over the last 2 weeks', values: true })}${numbers(['Date', ...progress.map((a) => a.name)], points.map((x, i) => [x.label, ...progress.map((a) => a.data[i])]))}</section>
+      ${donutPanel('Letters by Result', 'Certified decisions across all PAPD cases.', [slice('Supported', supported, 'var(--green)', 'supported'), slice('Not supported', decided.length - supported, 'var(--red)', 'unsupported')], 'decisions')}
+      <section class="card"><h2 class="card__title">Working Days per Stage</h2><p class="sub">Average working days each officer took to finish their review stage. The target is ${target}.</p>
+        ${bars(averages.map(([label, value]) => ({ label, value, tone: value > target ? 'red' : 'blue' })))}${numbers(['Officer', 'Average working days'], averages)}
+        <a class="link-btn" href="#/reports">Open Reports</a></section>`;
+    return { top, modules };
+  }
+
+  /** Recommending and Certifying Officers. The waiting list sits between the two parts. */
+  function papdOfficerCharts(mine, rec) {
+    const target = D.RULES.papdTargetDays;
+    const waiting = mine.filter((p) => p.stage === (rec ? 'To recommend' : 'To certify'));
+    const certified = mine.filter((p) => p.decision);
+    const supported = certified.filter((p) => p.decision.result === 'Supported');
+    const recommended = mine.filter((p) => p.recommendation);
+    const yes = recommended.filter((p) => p.recommendation.number > 0).length;
+    const byAge = [...waiting].sort((a, b) => b.workingDays - a.workingDays);
+    const postsYes = rec ? sumOf(recommended, (p) => p.recommendation.number) : sumOf(certified, (p) => p.letter?.approved ?? 0);
+    const postRows = [
+      [rec ? 'Recommended' : 'Approved', postsYes, 'green'],
+      [rec ? 'Not recommended' : 'Not approved', sumOf(rec ? recommended : certified, (p) => p.posts) - postsYes, 'red'],
+      ['Waiting for you', sumOf(waiting, (p) => p.posts), 'grey'],
+    ];
+    const top = `${donutPanel('Your Cases by Stage', 'Every PAPD case you have worked on or hold now. Choose a row to open the cases.', [
+        slice(rec ? 'Waiting for your recommendation' : 'Waiting for your decision', waiting.length, rec ? 'var(--blue)' : AMBER, rec ? 'recommend' : 'certify'),
+        ...(rec ? [slice('Waiting for the certifier', mine.filter((p) => p.stage === 'To certify').length, AMBER, 'certify')] : []),
+        slice('Letter issued', mine.filter((p) => p.stage === 'Letter issued').length, 'var(--green)', 'letter'),
+      ], 'cases')}
+      ${rec
+        ? donutPanel('Outcome of Your Recommendations', 'Whether you recommended any posts.', [slice('Recommended', yes, 'var(--green)', 'recyes'), slice('Not recommended', recommended.length - yes, 'var(--red)', 'recno')], 'made')
+        : donutPanel('Your Decisions', 'The cases you have certified.', [slice('Supported', supported.length, 'var(--green)', 'supported'), slice('Not supported', certified.length - supported.length, 'var(--red)', 'unsupported')], 'decisions')}
+      <section class="card"><h2 class="card__title">Waiting Cases Against the Review Target</h2><p class="sub">Working days each waiting case has been in this stage. Red bars are over the ${target}-day target. Choose a row to open the case.</p>
+        ${byAge.length ? `${bars(byAge.map((p) => ({ label: p.id, sub: p.title, value: p.workingDays, tone: pastTarget(p) ? 'red' : 'blue', text: `${plural(p.workingDays, 'day')}${pastTarget(p) ? ' · late' : ''}`, href: `#/papd/${encodeURIComponent(p.id)}` })), undefined, 'mbars--wide')}${numbers(['PAPD case', 'Working days in stage', 'Target'], byAge.map((p) => [p.id, p.workingDays, target]))}` : empty('No case is waiting for you.')}</section>`;
+    const bottom = `${funnelCard(rec ? 'Your Recommendation Funnel' : 'Your Certification Funnel', 'The percentage is the share carried over from the stage above.',
+        rec ? [['Assigned to you', mine.length], ['Recommended', recommended.length], ['Certified', certified.length], ['Supported', supported.length]] : [['Sent to you', mine.length], ['Certified', certified.length], ['Supported', supported.length]])}
+      <section class="card"><h2 class="card__title">Posts by Outcome</h2><p class="sub">Posts asked in your cases.</p>
+        ${bars(postRows.map(([label, value, tone]) => ({ label, value, tone })))}${numbers(['Outcome', 'Posts'], postRows.map(([l, v]) => [l, v]))}</section>`;
+    return { top, bottom };
+  }
+
   function homeAdmin() {
     const all = db.papd;
     const late = all.filter(pastTarget);
+    const charts = papdAdminCharts(all);
     const workload = Object.entries(D.PAPD_OFFICERS).map(([k, o]) => {
       const open = all.filter((p) => (p.stage === 'To recommend' && p.rec === k) || (p.stage === 'To certify' && p.cert === k)).length;
       return `<div class="person"><span class="avatar avatar--sm${o.leave ? ' avatar--grey' : ''}">${esc(o.initials)}</span>
@@ -568,8 +698,8 @@
         ${stat('Letters issued', all.filter((p) => p.stage === 'Letter issued').length, '', '#/basket?f=letter')}
         ${stat('Exempt', all.filter((p) => p.stage === 'Exempt').length, '', '#/basket?f=exempt')}
       </div>
-      <div class="row row--between"><h2 class="h2">Past the review target</h2><a class="link-btn" href="#/basket?f=late">See all</a></div>
-      <div class="list">${late.map(papdCard).join('') || empty('No cases are past the review target.')}</div>
+      ${charts.top}
+      ${charts.modules}
       <h2 class="h2">Officer workload</h2>
       <div class="card people" style="padding-block:4px">${workload}</div>
       <div class="menu"><a class="menu__item" href="#/reports">${icon('chart', 18)}<span class="menu__label">Monthly PAPD Reports</span>${icon('chev', 18)}</a></div>`;
@@ -579,6 +709,7 @@
   function homeRecommending() {
     const mine = papdCases();
     const waiting = mine.filter((p) => p.stage === 'To recommend');
+    const charts = papdOfficerCharts(mine, true);
     const body = `${chips(access().chips)}
       <h2 class="h1" style="font-size:20px">My work</h2>
       <div class="stats">
@@ -586,29 +717,37 @@
         ${stat('Past review target', waiting.filter(pastTarget).length, `Over ${D.RULES.papdTargetDays} working days`, '#/basket?f=late', waiting.some(pastTarget) ? 'red' : '')}
         ${stat('Recommended by you', mine.filter((p) => p.recommendation).length, '', '#/basket?f=done')}
       </div>
+      ${charts.top}
       <h2 class="h2">Waiting for your recommendation</h2>
-      <div class="list">${waiting.map(papdCard).join('') || empty('Nothing is waiting for your recommendation.')}</div>`;
+      <div class="list">${waiting.map(papdCard).join('') || empty('Nothing is waiting for your recommendation.')}</div>
+      ${charts.bottom}`;
     return layout({ top: topHello(), body, nav: 'home' });
   }
 
   function homeCertifying() {
     const mine = papdCases();
     const waiting = mine.filter((p) => p.stage === 'To certify');
+    const charts = papdOfficerCharts(mine, false);
     const body = `${chips(access().chips)}
       <h2 class="h1" style="font-size:20px">My work</h2>
       <div class="stats">
         ${stat('To certify', waiting.length, '', '#/basket?f=certify')}
+        ${stat('Past review target', waiting.filter(pastTarget).length, `Over ${D.RULES.papdTargetDays} working days`, '#/basket?f=late', waiting.some(pastTarget) ? 'red' : '')}
         ${stat('Certified by you', mine.filter((p) => p.decision).length, '', '#/basket?f=done')}
+        ${stat('Supported', mine.filter((p) => p.decision?.result === 'Supported').length, '', '#/basket?f=supported')}
       </div>
+      ${charts.top}
       <h2 class="h2">Waiting for your certification</h2>
-      <div class="list">${waiting.map(papdCard).join('') || empty('Nothing is waiting for your certification.')}</div>`;
+      <div class="list">${waiting.map(papdCard).join('') || empty('Nothing is waiting for your certification.')}</div>
+      ${charts.bottom}`;
     return layout({ top: topHello(), body, nav: 'home' });
   }
 
   // ----- Work basket -----
   SCREENS.basket = (r) => {
     const f = r.q.get('f');
-    if (f) { ui.filter = f; history.replaceState(null, '', '#/basket'); }
+    // A link to a PAPD list clears the search, so the list has the same number of cases as the chart row.
+    if (f) { ui.filter = f; if (session.dept === 'papd') { ui.query = ''; ui.slaOnly = false; } history.replaceState(null, '', '#/basket'); }
     const cat = r.q.get('cat');
     if (cat) { ui.cat = cat; ui.filter = 'all'; history.replaceState(null, '', '#/basket'); }
     const off = r.q.get('officer');
@@ -667,11 +806,14 @@
     const F = {
       all: () => true, recommend: (p) => p.stage === 'To recommend', certify: (p) => p.stage === 'To certify', letter: (p) => p.stage === 'Letter issued',
       exempt: (p) => p.stage === 'Exempt', late: pastTarget, done: (p) => (r === 'rec' ? !!p.recommendation : !!p.decision),
+      within: (p) => ['To recommend', 'To certify'].includes(p.stage) && !pastTarget(p), completed: (p) => !['To recommend', 'To certify'].includes(p.stage),
+      supported: (p) => p.decision?.result === 'Supported', unsupported: (p) => p.decision?.result === 'Not supported',
+      recyes: (p) => !!p.recommendation && p.recommendation.number > 0, recno: (p) => !!p.recommendation && !p.recommendation.number,
     };
     const defs = r === 'admin'
-      ? [['all', 'All', base.length], ['recommend', 'To recommend'], ['certify', 'To certify'], ['letter', 'Letter issued'], ['exempt', 'Exempt'], ['late', 'Past target']]
-      : r === 'rec' ? [['all', 'All', base.length], ['recommend', 'To recommend'], ['done', 'Recommended'], ['late', 'Past target']]
-        : [['all', 'All', base.length], ['certify', 'To certify'], ['done', 'Certified']];
+      ? [['all', 'All', base.length], ['recommend', 'To recommend'], ['certify', 'To certify'], ['letter', 'Letter issued'], ['exempt', 'Exempt'], ['late', 'Past target'], ['within', 'Within target'], ['completed', 'Completed'], ['supported', 'Supported'], ['unsupported', 'Not supported']]
+      : r === 'rec' ? [['all', 'All', base.length], ['recommend', 'To recommend'], ['certify', 'With certifier'], ['letter', 'Letter issued'], ['done', 'Recommended'], ['recyes', 'You recommended'], ['recno', 'You did not recommend'], ['late', 'Past target']]
+        : [['all', 'All', base.length], ['certify', 'To certify'], ['letter', 'Letter issued'], ['done', 'Certified'], ['supported', 'Supported'], ['unsupported', 'Not supported'], ['late', 'Past target']];
     if (!defs.some(([k]) => k === ui.filter)) ui.filter = 'all';
     const list = base.filter(F[ui.filter]).filter((p) => matches(q, p.id, p.title, p.employer, p.hor)).filter((p) => !ui.slaOnly || pastTarget(p))
       .sort(ui.sort === 'ageing' ? (a, b) => b.workingDays - a.workingDays : (a, b) => b.received.localeCompare(a.received));

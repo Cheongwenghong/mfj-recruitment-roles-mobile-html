@@ -230,19 +230,20 @@
     let n = 15;
     let letter = 20;
     const name = (id) => D.PAPD_OFFICERS[id].name;
-    const make = ({ stage, rec = null, cert = null, days, recommended, certified, supported = true, exempt = false }) => {
-      n++;
+    // `got` is how many days ago the case was received; `num` gives a fixed reference below the generated run.
+    const make = ({ stage, rec = null, cert = null, days, recommended, certified, supported = true, exempt = false, got = days + 2, num, from }) => {
+      const ref0 = num ?? ++n;
       const rc = !exempt && ['To recommend', 'To certify'].includes(stage) ? toLink.shift() : null;
-      const employer = rc?.employer || ['Kilang Elektronik Selatan Sdn Bhd', 'Hospitaliti Ibu Kota Sdn Bhd', 'Awan Digital Sdn Bhd'][n % 3];
-      const title = rc?.title || ['Plant Engineer', 'Sous Chef (Japanese)', 'Cloud Security Engineer'][n % 3];
-      const received = ago(days + 2, 9);
+      const employer = rc?.employer || from || ['Kilang Elektronik Selatan Sdn Bhd', 'Hospitaliti Ibu Kota Sdn Bhd', 'Awan Digital Sdn Bhd'][ref0 % 3];
+      const title = rc?.title || ['Plant Engineer', 'Sous Chef (Japanese)', 'Cloud Security Engineer'][ref0 % 3];
+      const received = ago(got, 9);
       const info = D.EMPLOYERS[employer];
       const p = {
-        id: `PAPD-2026-${String(n).padStart(5, '0')}`, rc: rc?.id || null, hor: rc?.form.ref || `HOR-2026-00${800 + n}`, title, employer, hiring: rc?.hiring === 'Foreign worker' ? 'Foreign worker' : 'Expatriate', posts: 2,
+        id: `PAPD-2026-${String(ref0).padStart(5, '0')}`, rc: rc?.id || null, hor: rc?.form.ref || `HOR-2026-00${800 + ref0}`, title, employer, hiring: rc?.hiring === 'Foreign worker' ? 'Foreign worker' : 'Expatriate', posts: 2,
         received, workingDays: days, stage: exempt ? 'Exempt' : stage, rec, cert, exempt, rule: exempt ? 'Language requirement: Japanese' : 'No exemption rule applies', language: exempt ? 'Japanese' : 'English',
-        company: { recCase: rc?.id || `RC-2026-000${300 + n}`, reg: info.reg, address: info.address, contact: `${info.email} · ${info.phone}` },
-        interview: { at: ago(days + 12, 10), note: 'With recruitment officer · 3 local candidates', proof: 'interview_proof.pdf', endorsedBy: rc ? D.OFFICERS[rc.officer].name : 'Tan Mei Ling', endorsedAt: ago(days + 2, 8) },
-        score: exempt ? null : S([70 + (n % 4) * 5, 70, 60 + (n % 3) * 10, 60, 85, 100, 100], [`RM ${(9000 + n * 100).toLocaleString('en-MY')}`, 'Degree', `${6 + (n % 3)} years`, 'Process design, ISO 9001', '1 notice this year', 'Active', 'Yes']),
+        company: { recCase: rc?.id || `RC-2026-000${300 + ref0}`, reg: info.reg, address: info.address, contact: `${info.email} · ${info.phone}` },
+        interview: { at: ago(got + 10, 10), note: 'With recruitment officer · 3 local candidates', proof: 'interview_proof.pdf', endorsedBy: rc ? D.OFFICERS[rc.officer].name : 'Tan Mei Ling', endorsedAt: ago(got, 8) },
+        score: exempt ? null : S([70 + (ref0 % 4) * 5, 70, 60 + (ref0 % 3) * 10, 60, 85, 100, 100], [`RM ${(9000 + ref0 * 100).toLocaleString('en-MY')}`, 'Degree', `${6 + (ref0 % 3)} years`, 'Process design, ISO 9001', '1 notice this year', 'Active', 'Yes']),
         stages: [{ stage: 'Received', at: received, officer: 'System' }],
         history: [],
       };
@@ -273,21 +274,27 @@
     };
     // To recommend: Azman (one past the review target), Siti, Nor Azlina, Ravi (assigned before his leave).
     make({ stage: 'To recommend', rec: 'azman', days: 8 });
-    make({ stage: 'To recommend', rec: 'azman', days: 2 });
+    make({ stage: 'To recommend', rec: 'azman', days: 1 });
     make({ stage: 'To recommend', rec: 'siti', days: 7 });
     make({ stage: 'To recommend', rec: 'siti', days: 8 });
     make({ stage: 'To recommend', rec: 'azlina', days: 4 });
     make({ stage: 'To recommend', rec: 'ravi', days: 9 });
     make({ stage: 'To recommend', rec: 'ravi', days: 10 });
     // To certify: Halimah (recommended by Siti) and Dr. Wong (recommended by Azman).
-    make({ stage: 'To certify', rec: 'siti', cert: 'halimah', days: 2, recommended: ago(2, 15) });
-    make({ stage: 'To certify', rec: 'siti', cert: 'halimah', days: 6, recommended: ago(8, 15) });
-    make({ stage: 'To certify', rec: 'azman', cert: 'wong', days: 3, recommended: ago(4, 15) });
-    make({ stage: 'To certify', rec: 'azman', cert: 'wong', days: 4, recommended: ago(5, 15) });
-    // Letters issued this month by Halimah, one supported and one not, and one more exempt case.
-    make({ stage: 'Letter issued', rec: 'azlina', cert: 'halimah', days: 4, recommended: ago(9, 15), certified: ago(5, 16) });
-    make({ stage: 'Letter issued', rec: 'azlina', cert: 'halimah', days: 3, recommended: ago(10, 15), certified: ago(6, 16), supported: false });
+    make({ stage: 'To certify', rec: 'siti', cert: 'halimah', days: 1, got: 5, recommended: ago(1, 15) });
+    make({ stage: 'To certify', rec: 'siti', cert: 'halimah', days: 6, got: 15, recommended: ago(8, 15) });
+    make({ stage: 'To certify', rec: 'azman', cert: 'wong', days: 3, got: 9, recommended: ago(4, 15) });
+    make({ stage: 'To certify', rec: 'azman', cert: 'wong', days: 4, got: 11, recommended: ago(5, 15) });
+    // Letters issued this month by Halimah on Siti's recommendations, and one more exempt case.
+    make({ stage: 'Letter issued', rec: 'siti', cert: 'halimah', days: 4, got: 18, recommended: ago(9, 15), certified: ago(5, 16), from: 'Pelabuhan Logistik Bhd' });
+    make({ stage: 'Letter issued', rec: 'siti', cert: 'halimah', days: 3, got: 18, recommended: ago(10, 15), certified: ago(6, 16), supported: false, from: 'Pasar Raya Jaya Sdn Bhd' });
     make({ exempt: true, days: 0 });
+    // They give every part of the PAPD dashboard charts at least two records.
+    make({ num: 10, stage: 'Letter issued', rec: 'siti', cert: 'halimah', days: 3, got: 19, recommended: ago(11, 15), certified: ago(4, 16), supported: false });
+    make({ num: 11, stage: 'Letter issued', rec: 'siti', cert: 'halimah', days: 2, got: 17, recommended: ago(9, 15), certified: ago(3, 16) });
+    make({ num: 12, stage: 'Letter issued', rec: 'azman', cert: 'wong', days: 3, got: 18, recommended: ago(10, 15), certified: ago(4, 16), supported: false });
+    make({ num: 13, stage: 'Letter issued', rec: 'azman', cert: 'wong', days: 3, got: 20, recommended: ago(12, 15), certified: ago(7, 16) });
+    make({ num: 14, stage: 'To certify', rec: 'azlina', cert: 'halimah', days: 7, got: 16, recommended: ago(10, 15) });
     // Any Sent-to-PAPD case still unlinked gets a PAPD case of its own.
     while (toLink.length) make({ stage: 'To recommend', rec: 'azlina', days: 1 });
   }

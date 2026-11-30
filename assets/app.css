@@ -616,6 +616,8 @@ a.stat:hover, button.stat:hover { border-color: var(--line-strong); }
 .mbars__fill--red { background: var(--red); }
 .mbars__fill--green { background: var(--green); }
 .mbars__fill--amber { background: #e7a21a; }
+.mbars__fill--grey { background: #8c96a8; }
+.mbars--wide a { grid-template-columns: minmax(0, 1.7fr) minmax(40px, 0.7fr) auto; }
 .mbars__value { font-size: 12px; font-weight: 600; color: var(--navy); white-space: nowrap; }
 .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11.5px; }
 .flow span { padding: 3px 9px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); font-weight: 600; }
@@ -653,6 +655,10 @@ button.seg[aria-pressed='true'] { outline: 2px solid var(--navy); outline-offset
 .stack-legend i { inline-size: 10px; block-size: 10px; border-radius: 3px; }
 .month-bars { display: block; inline-size: 100%; block-size: auto; }
 .month-bars__label { font-size: 10px; fill: var(--muted); }
+.month-bars__value { font-size: 9px; font-weight: 600; fill: var(--navy); }
+/* Space between a chart and the text above it. */
+.card > .risk-sums, .card > .stack-rows, .card > .mbars, .card > .stack-legend { margin-block-start: 10px; }
+.card > .risk-sums + .stack-rows { margin-block-start: 12px; }
 .numbers summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--blue); }
 .numbers__wrap { overflow-x: auto; margin-block-start: 8px; }
 .numbers table { border-collapse: collapse; inline-size: 100%; font-size: 12px; }
