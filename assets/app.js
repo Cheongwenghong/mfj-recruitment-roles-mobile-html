@@ -903,7 +903,7 @@
     const cvs = rkAccess() === 'none' ? null : db.interventions.filter((i) => i.caseId === c.id);
     const caseActions = isHandling(c) && isOpen(c) ? `<div class="row">${role() === 'sup' ? `<button type="button" class="btn btn--primary btn--sm" data-act="case-reassign" data-id="${esc(c.id)}">Reassign</button>` : ''}<button type="button" class="btn btn--ghost btn--sm" data-act="edit-job-order" data-id="${esc(c.id)}">Edit Job Order</button></div>` : '';
     const body = `
-      <section class="card"><div class="card__head"><h2 class="card__title">Case details</h2></div>${caseActions}<div class="details">
+      <section class="card"><div class="card__head"><h2 class="card__title">Case Details</h2></div>${caseActions}<div class="details">
         ${detail('Category', c.category)}${detail('Hiring type', c.hiring)}${detail('Salary', rm(c.salary))}${detail('Officer group', c.group)}
         ${detail('Job location', c.state)}${detail('Posts requested', c.posts)}${detail('Assignment', c.assignment)}${detail('Date assigned', fmtDT(c.assignedAt))}${detail('Industry (MSIC)', c.msic)}
         ${detail('ASSIST code', assistCode(c))}${detail('Job order source', jobOrderSource(c))}${detail('Profiles sent', sentOf(c))}
@@ -985,7 +985,7 @@
     const reached = k?.outcome === 'Reached the employer';
     const due = k?.next && k.next <= D.TODAY;
     const outcomePill = !k ? pill('Not contacted yet', 'amber') : pill(k.outcome, reached ? 'green' : k.outcome === 'Follow-up needed' ? 'amber' : 'red');
-    return `<section class="card"><h2 class="card__title">Employer contact</h2>
+    return `<section class="card"><h2 class="card__title">Employer Contact</h2>
       <div class="details">${detail('Contact person', e.person ? `${e.person}, ${e.designation}` : '')}${detail('Phone', e.phone)}${detail('E-mail', e.email, true)}
         ${detail('Company registration no.', e.reg)}${detail('Industry (MSIC)', c.msic)}${detail('Address', e.address, true)}</div>
       <div class="inset"><div class="row row--between"><span class="field__label">Last outcome</span>${outcomePill}</div>
@@ -1054,7 +1054,7 @@
         ${detail('Job order status', c.status)}${detail('E-mail notification', 'Record only – no e-mail is sent')}</div>
       <p class="field__hint">In the real system, an interview notification to the employer must be confirmed by the user before it is sent.</p></section>`;
     const body = `${action}${cards || `<section class="card">${empty('The employer has not set an interview yet. Employers set interviews in the employer app.')}</section>`}
-      <section class="card"><h2 class="card__title">Interview evidence</h2><div class="details">${detail('Local candidates with proof', `${n} of ${D.RULES.minProof} needed`)}${detail('Interviews', c.interviews.length)}</div>
+      <section class="card"><h2 class="card__title">Interview Evidence</h2><div class="details">${detail('Local candidates with proof', `${n} of ${D.RULES.minProof} needed`)}${detail('Interviews', c.interviews.length)}</div>
       <p class="field__hint">HOR / BAT can be endorsed only after at least ${D.RULES.minProof} local candidates were interviewed with proof.</p></section>`;
     return { body };
   }
@@ -1072,29 +1072,38 @@
   }
 
   function caseHorBat(c) {
+    const f = c.form;
+    const formCard = () => {
+      if (f) {
+        const viewBtn = f.data ? `<button type="button" class="btn btn--ghost btn--block" data-act="ef-view" data-id="${esc(c.id)}">View ${f.kind === 'bat' ? 'BAT' : 'HOR'} Form</button>` : '';
+        return `<section class="card"><div class="card__head"><h2 class="card__title">${esc(f.ref)}</h2>${pill(f.status, f.status === 'Endorsed' ? 'green' : f.status === 'Returned to employer' ? 'red' : 'amber')}</div>
+          <div class="details">${detail('Form type', f.type)}${detail('Posts asked', f.postsAsked)}${detail('Submitted', fmtDT(f.submittedAt))}${detail('Handling officer', c.officer === session.user ? 'You' : officer(c.officer).name)}
+          ${f.endorsedAt ? detail('Endorsed', `${fmtDT(f.endorsedAt)} · ${f.endorsedBy}`, true) : ''}${f.returnReason ? detail('Return reason', f.returnReason, true) : ''}</div>
+          ${viewBtn}
+          ${f.status === 'Waiting for endorsement' && isHandling(c) ? `<a class="btn btn--primary btn--block" href="#/case/${encodeURIComponent(c.id)}/endorse">Review and endorse</a>` : ''}
+          ${f.status === 'Waiting for endorsement' && !isHandling(c) ? '<p class="field__hint">Only the handling officer or a supervisor can endorse this form.</p>' : ''}
+          ${f.status === 'Returned to employer' ? '<p class="field__hint">Waiting for the employer to correct and resubmit the form in the employer app.</p>' : ''}</section>`;
+      }
+      return efCard(c);
+    };
     if (c.hiring === 'None') {
-      return { body: `<section class="card"><h2 class="card__title">HOR / BAT not needed</h2><p class="sub">This vacancy is not for an expatriate or a foreign worker, so no HOR or BAT is needed. ${isOpen(c) ? 'The case stays with the officer to keep finding candidates until all posts are filled.' : ''}</p></section>` };
+      return {
+        body: `<section class="card"><h2 class="card__title">HOR / BAT Not Needed</h2><p class="sub">This vacancy is not for an expatriate or a foreign worker, so no HOR or BAT is needed. ${isOpen(c) ? 'The case stays with the officer to keep finding candidates until all posts are filled.' : ''}</p></section>${formCard()}`,
+      };
     }
     const filled = c.filledLocally ?? hiredCount(c);
     const n = proofCount(c);
     const ok = (good, text, sub) => `<li>${icon(good ? 'ok' : 'no', 18, `class="${good ? 'ok' : 'no'}"`)}<span>${esc(text)}<small>${esc(sub)}</small></span></li>`;
     const windowOpen = c.windowClose && new Date(c.windowClose) >= new Date('2026-11-27');
-    const f = c.form;
-    let body = `<section class="card"><div class="card__head"><h2 class="card__title">HOR / BAT eligibility</h2>${c.windowClose ? (windowOpen ? pill('Window open', 'green') : pill('Window closed', 'red')) : ''}</div>
+    let body = `<section class="card"><div class="card__head"><h2 class="card__title">HOR / BAT Eligibility</h2>${c.windowClose ? (windowOpen ? pill('Window open', 'green') : pill('Window closed', 'red')) : ''}</div>
       <ul class="checks">
         ${ok(filled < c.posts, 'Posts not filled locally', `${c.posts - filled} of ${plural(c.posts, 'post')}`)}
         ${ok(true, c.hiring === 'Expatriate' ? 'Hiring an expatriate' : 'Hiring a foreign worker', c.hiring === 'Expatriate' ? 'HOR route' : 'BAT route')}
         ${ok((c.advertDays ?? 0) >= D.RULES.minAdvertDays, 'Advertised long enough', `${c.advertDays ?? 0} of ${D.RULES.minAdvertDays} days`)}
         ${ok(n >= D.RULES.minProof, 'Local candidates interviewed with proof', `${n} of ${D.RULES.minProof} needed`)}
       </ul>${c.windowClose ? `<p class="field__hint">The employer can submit until ${esc(fmtDate(c.windowClose))}.</p>` : ''}</section>`;
-    if (f) {
-      body += `<section class="card"><div class="card__head"><h2 class="card__title">${esc(f.ref)}</h2>${pill(f.status, f.status === 'Endorsed' ? 'green' : f.status === 'Returned to employer' ? 'red' : 'amber')}</div>
-        <div class="details">${detail('Form type', f.type)}${detail('Posts asked', f.postsAsked)}${detail('Submitted', fmtDT(f.submittedAt))}${detail('Handling officer', c.officer === session.user ? 'You' : officer(c.officer).name)}
-        ${f.endorsedAt ? detail('Endorsed', `${fmtDT(f.endorsedAt)} · ${f.endorsedBy}`, true) : ''}${f.returnReason ? detail('Return reason', f.returnReason, true) : ''}</div>
-        ${f.status === 'Waiting for endorsement' && isHandling(c) ? `<a class="btn btn--primary btn--block" href="#/case/${encodeURIComponent(c.id)}/endorse">Review and endorse</a>` : ''}
-        ${f.status === 'Waiting for endorsement' && !isHandling(c) ? '<p class="field__hint">Only the handling officer or a supervisor can endorse this form.</p>' : ''}
-        ${f.status === 'Returned to employer' ? '<p class="field__hint">Waiting for the employer to correct and resubmit the form in the employer app.</p>' : ''}</section>`;
-    } else if (isOpen(c)) {
+    body += formCard();
+    if (!f && isOpen(c)) {
       body += notice('blue', 'info', c.status === 'Waiting for HOR / BAT' ? 'The form is open to the employer for the unfilled posts only. It is pre-filled with the candidates and interview results.' : 'The form opens to the employer once all the rules above are met.');
     }
     const p = c.papd && papdById(c.papd);
@@ -1102,7 +1111,7 @@
       if (f?.endorsedAt) body += notice('green', 'ok', `Endorsed and sent to PAPD on ${esc(fmtDT(f.endorsedAt))}.`);
       if (p.letter) {
         const sup = p.decision.result === 'Supported';
-        body += `<section class="card"><div class="card__head"><h2 class="card__title">PAPD result</h2>${pill(p.decision.result, sup ? 'green' : 'red')}</div>
+        body += `<section class="card"><div class="card__head"><h2 class="card__title">PAPD Result</h2>${pill(p.decision.result, sup ? 'green' : 'red')}</div>
           <div class="details">${detail('PAPD reference', p.id)}${detail('Number approved', `${p.letter.approved} of ${p.posts}`)}${detail('Letter', p.letter.ref)}${detail('Letter date', fmtDate(p.letter.date))}</div>
           ${notice('blue', 'info', sup ? `The employer was notified. The case was sent to ${esc(p.handoff?.target)} and the vacancy is closed.` : 'The employer was notified. The vacancy can be advertised again, or the case closed.')}
           <a class="btn btn--ghost btn--block" href="#/letter/${encodeURIComponent(p.id)}">View letter</a></section>`;
@@ -1128,11 +1137,11 @@
     const ev = c.interviews.map((i) => `<div><p class="detail__value" style="font-weight:600">${esc(fmtDT(i.at))} · ${esc(i.mode)}</p>
       <p class="sub">${i.candidates.map((id) => { const x = c.candidates.find((y) => y.id === id); return `${esc(x?.name)} — ${esc(i.results[id] || 'pending')}`; }).join(' · ')}</p>
       ${i.proof ? `<span class="file" style="margin-block-start:6px">${icon('file', 14)}${esc(i.proof)}</span>` : pill('No proof', 'red')}</div>`).join('');
-    const body = `<section class="card"><h2 class="card__title">Submitted form</h2><div class="details">
+    const body = `<section class="card"><h2 class="card__title">Submitted Form</h2><div class="details">
         ${detail('Form type', f.type)}${detail('Posts asked', f.postsAsked)}${detail('Posts requested', c.posts)}${detail('Filled locally', c.filledLocally ?? hiredCount(c))}${detail('Employer justification', f.justification, true)}</div></section>
-      <section class="card stack"><h2 class="card__title">Interview evidence</h2>${ev}
+      <section class="card stack"><h2 class="card__title">Interview Evidence</h2>${ev}
         ${n >= D.RULES.minProof ? notice('green', 'ok', `Interview proof for ${n} of the minimum ${D.RULES.minProof} local candidates.`) : notice('red', 'sla', `Only ${n} of ${D.RULES.minProof} local candidates have interview proof. Endorse stays disabled until the minimum is met.`)}</section>
-      <section class="card stack"><h2 class="card__title">Endorsement checklist</h2>
+      <section class="card stack"><h2 class="card__title">Endorsement Checklist</h2>
         ${q('a', 'Interview done with proof?')}${q('b', 'Candidates met the criteria?')}${q('c', 'Form complete?')}
         <p class="field__hint">All three Yes: endorse and send to PAPD. Any No: return the form to the employer with a reason.</p></section>`;
     const footer = `<button type="button" class="btn btn--ghost" data-act="return-form" data-id="${esc(c.id)}"${anyNo ? '' : ' disabled'}>Return</button>
@@ -1205,16 +1214,16 @@
 
   function papdOverview(p) {
     const admin = role() === 'admin';
-    const body = `<section class="card"><h2 class="card__title">Intake and exemption check</h2><div class="details">
+    const body = `<section class="card"><h2 class="card__title">Intake and Exemption Check</h2><div class="details">
         ${detail('Date received', fmtDT(p.received))}${detail('Exemption result', p.exempt ? 'Exempt' : 'Not exempt')}${detail('Rule applied', p.rule)}${detail('Recommending Officer', p.rec ? papdOfficer(p.rec).name : '—')}
         ${p.cert ? detail('Certifying Officer', papdOfficer(p.cert).name) : ''}${p.stage !== 'Exempt' ? detail('Working days', `${p.workingDays} of ${D.RULES.papdTargetDays}`) : ''}</div>
         ${p.exempt ? notice('blue', 'info', 'The employer was notified by email and push that PAPD is not needed, and directed to XpatGateway.') : ''}
         ${admin && p.stage === 'To recommend' ? `<button type="button" class="btn btn--ghost btn--block" data-act="reassign-rec" data-id="${esc(p.id)}">Reassign officer</button>` : ''}</section>
-      <section class="card"><h2 class="card__title">Case and employer</h2><div class="details">
+      <section class="card"><h2 class="card__title">Case and Employer</h2><div class="details">
         ${detail('Recruitment case', p.company.recCase)}${detail('Language', p.language)}${detail('Company', p.employer)}${detail('Registration no.', p.company.reg)}
         ${detail('Address', p.company.address, true)}${detail('Contact', p.company.contact, true)}</div>
         ${admin && p.stage !== 'Letter issued' ? `<button type="button" class="btn btn--ghost btn--block" data-act="correct" data-id="${esc(p.id)}">Correct information</button>` : ''}</section>
-      <section class="card"><h2 class="card__title">Interview details and endorsed form</h2>
+      <section class="card"><h2 class="card__title">Interview Details and Endorsed Form</h2>
         <p class="sub">${esc(fmtDT(p.interview.at))} · ${esc(p.interview.note)}</p><span class="file">${icon('file', 14)}${esc(p.interview.proof)}</span>
         <div class="details">${detail('Form', p.hor)}${detail('Endorsed by', `${p.interview.endorsedBy} · ${fmtDM(p.interview.endorsedAt)}`)}</div></section>`;
     return { body };
@@ -1226,7 +1235,7 @@
       <p class="score-row__meta">${esc(x.detail)} · ${x.points} points × ${x.weight}%</p><div class="bar ${x.points >= 80 ? 'bar--green' : 'bar--amber'}"><span style="inline-size:${x.points}%"></span></div></div>`).join('');
     const body = `<div class="score"><div><p class="score__value">${p.score.total.toFixed(2)}</p><p class="score__of">out of 100</p></div>
       <p class="score__note">Collected from MYFutureJobs, Lindung Kerjaya and ASSIST. Rule based, not an AI model.</p></div>
-      <section class="card"><h2 class="card__title">Score breakdown</h2>${rows}</section>`;
+      <section class="card"><h2 class="card__title">Score Breakdown</h2>${rows}</section>`;
     const footer = role() === 'rec' && p.stage === 'To recommend' && p.rec === session.user ? `<button type="button" class="btn btn--primary" data-act="recommend" data-id="${esc(p.id)}">Recommend</button>` : '';
     return { body, footer };
   }
@@ -1242,7 +1251,7 @@
         <section class="card"><div class="card__head"><h2 class="card__title">Certification</h2>${dcs ? pill(dcs.result, dcs.result === 'Supported' ? 'green' : 'red') : ''}</div>
         ${dcs ? `<div class="details">${detail('Certified by', papdOfficer(dcs.by).name)}${detail('Date', fmtDT(dcs.at))}${detail('Comments', dcs.comments, true)}</div>`
           : `<p class="sub">${r ? `${esc(papdOfficer(p.cert).name)} reviews the recommendation and score, then decides supported or not supported.` : 'Starts after the recommendation.'}</p>`}</section>`;
-      if (p.letter) body += `<section class="card"><div class="card__head"><h2 class="card__title">Decision letter</h2>${pill(p.letter.type, p.letter.approved ? 'green' : 'red')}</div>
+      if (p.letter) body += `<section class="card"><div class="card__head"><h2 class="card__title">Decision Letter</h2>${pill(p.letter.type, p.letter.approved ? 'green' : 'red')}</div>
         <div class="details">${detail('Letter reference', p.letter.ref)}${detail('Letter date', fmtDate(p.letter.date))}${detail('Number approved', `${p.letter.approved} of ${p.posts}`)}${p.handoff ? detail('Hand-off', `${p.handoff.target} · ${p.handoff.status}`) : ''}</div>
         <a class="btn btn--ghost btn--block" href="#/letter/${encodeURIComponent(p.id)}">View letter</a></section>`;
     }
@@ -1254,9 +1263,9 @@
     const stageList = `<ul class="timeline">${p.stages.map((s) => `<li><p class="timeline__when">${esc(fmtDT(s.at))}</p><p class="timeline__what"><b>${esc(s.stage)}</b> — ${esc(s.officer)}</p></li>`).join('')}</ul>`;
     const corr = (p.corrections || []).map((x) => `<li><p class="timeline__when">${esc(fmtDT(x.at))} · ${esc(x.by)}</p><p class="timeline__what"><b>${esc(x.field)}</b>: ${esc(x.from)} → ${esc(x.to)}</p></li>`).join('');
     const body = `<section class="card"><h2 class="card__title">Progress</h2>${steps(p)}</section>
-      <section class="card"><h2 class="card__title">Stages reached</h2>${stageList}<p class="field__hint">Working days are counted per stage and officer for the monthly PAPD reports.</p></section>
-      ${corr ? `<section class="card"><h2 class="card__title">Correction history</h2><ul class="timeline">${corr}</ul></section>` : ''}
-      <section class="card"><h2 class="card__title">Case history</h2>${activityList(p.history)}</section>`;
+      <section class="card"><h2 class="card__title">Stages Reached</h2>${stageList}<p class="field__hint">Working days are counted per stage and officer for the monthly PAPD reports.</p></section>
+      ${corr ? `<section class="card"><h2 class="card__title">Correction History</h2><ul class="timeline">${corr}</ul></section>` : ''}
+      <section class="card"><h2 class="card__title">Case History</h2>${activityList(p.history)}</section>`;
     return { body };
   }
 
@@ -1275,7 +1284,7 @@
         <p>${letterBody(p)}</p>
         <div class="letter__qr"><span id="qr" aria-hidden="true"></span><span class="small">Scan to verify this letter.<br><strong>${esc(l.ref)}</strong></span></div>
       </article>
-      ${p.handoff ? `<section class="card"><h2 class="card__title">Hand-off</h2><div class="details">${detail('Target', p.handoff.target)}${detail('Number approved', `${l.approved} of ${p.posts}`)}</div>
+      ${p.handoff ? `<section class="card"><h2 class="card__title">Hand-Off</h2><div class="details">${detail('Target', p.handoff.target)}${detail('Number approved', `${l.approved} of ${p.posts}`)}</div>
         <div class="row"><span class="detail__label">Status</span>${pill(p.handoff.status, 'blue')}</div></section>` : ''}`;
     return {
       html: layout({ top: topBack(l.ref, back), body, footer: `<button type="button" class="btn btn--primary" data-act="download-letter" data-id="${esc(p.id)}">${icon('download', 18)} Download letter</button>` }),
@@ -1388,9 +1397,9 @@
       const watch = refs.filter((x) => rkActive(x) && (x.urgency === 'Critical' || rkAge(x) > 30));
       const n = rkCounts(refs);
       body = `${rkStats(refs)}
-        <section class="card"><h2 class="card__title">Referrals by status</h2>${bars(RK.STATUSES.map((s) => ({ label: s, value: refs.filter((x) => x.status === s).length, tone: s === 'Closed' ? 'green' : s === 'Pending closure' ? 'amber' : 'blue', href: `#/referrals?tab=list&s=${encodeURIComponent(s)}` })), refs.length)}</section>
-        <section class="card"><h2 class="card__title">Employer responses</h2>${bars(RK.RESPONSES.map((s) => ({ label: s, value: ints.filter((i) => i.status === s).length, tone: RK_TONE[s] === 'green' ? 'green' : RK_TONE[s] === 'red' ? 'red' : 'blue' })).filter((x) => x.value), ints.length)}</section>
-        <section class="card"><h2 class="card__title">How a referral moves</h2>
+        <section class="card"><h2 class="card__title">Referrals by Status</h2>${bars(RK.STATUSES.map((s) => ({ label: s, value: refs.filter((x) => x.status === s).length, tone: s === 'Closed' ? 'green' : s === 'Pending closure' ? 'amber' : 'blue', href: `#/referrals?tab=list&s=${encodeURIComponent(s)}` })), refs.length)}</section>
+        <section class="card"><h2 class="card__title">Employer Responses</h2>${bars(RK.RESPONSES.map((s) => ({ label: s, value: ints.filter((i) => i.status === s).length, tone: RK_TONE[s] === 'green' ? 'green' : RK_TONE[s] === 'red' ? 'red' : 'blue' })).filter((x) => x.value), ints.length)}</section>
+        <section class="card"><h2 class="card__title">How a Referral Moves</h2>
           <div class="flow"><span>Registered by HQ</span><i>→</i><span>Profiling</span><i>→</i><span>CVs sent</span><i>→</i><span>Follow-up</span><i>→</i><span>Return to work</span><i>→</i><span>Closure reviewed</span></div>
           <p class="sub">${n.pending ? `<b class="text-red">${plural(n.pending, 'referral is', 'referrals are')} waiting for closure review.</b> ` : ''}A person can have many interventions but counts as one placement. HQ registers and assigns referrals on the web.</p></section>
         <h2 class="h2">Priority and ageing watchlist</h2><p class="sub">Active referrals marked Critical or open for more than 30 days.</p>
@@ -1442,10 +1451,10 @@
     const P = x.profile || {};
     let body = ''; let footer = '';
     if (tab === 'profiling') {
-      body = `<section class="card"><div class="card__head"><h2 class="card__title">Referral record</h2>${pill('Set by HQ')}</div><div class="details">
+      body = `<section class="card"><div class="card__head"><h2 class="card__title">Referral Record</h2>${pill('Set by HQ')}</div><div class="details">
           ${detail('IC number', maskIC(x.ic))}${detail('Phone', x.phone)}${detail('E-mail', x.email, true)}${detail('Category', x.category)}${detail('Employment status', x.employmentStatus)}
           ${detail('Caruman Assist', x.carumanAssist)}${detail('Motivation stage', x.motivation)}${detail('MYFutureJobs status', x.mfjStatus)}</div></section>
-        <section class="card"><h2 class="card__title">Background and preferences</h2><div class="details">
+        <section class="card"><h2 class="card__title">Background and Preferences</h2><div class="details">
           ${detail('Education', P.education)}${detail('Field of study', P.studyField)}${detail('Current or last position', P.currentPosition)}${detail('Expected salary', P.expectedSalary ? rm(P.expectedSalary) : '')}
           ${detail('Preferred position 1', P.preferredPosition1)}${detail('Industry 1', P.industry1)}${detail('Preferred position 2', P.preferredPosition2)}${detail('Industry 2', P.industry2)}
           ${detail('Preferred location', P.preferredLocation)}${detail('Availability', P.availability)}${detail('Referring ESO officer', P.referringOfficer, true)}${detail('Officer remarks', x.remarks, true)}</div></section>`;
@@ -1456,7 +1465,7 @@
     } else if (tab === 'rtw') {
       const t = x.rtw || {};
       body = `${rkPlaced(x) ? notice('green', 'ok', `Placed: started at ${esc(t.employer)} on ${esc(fmtDate(t.date))}. Counted once for this person.`) : notice('blue', 'info', 'A placement counts once per person, when the start date, employer and position are confirmed.')}
-        <section class="card"><h2 class="card__title">Return-to-work outcome</h2><div class="details">${detail('Start date', t.date ? fmtDate(t.date) : '')}${detail('Employer', t.employer)}${detail('Position', t.position)}${detail('Salary', t.salary ? rm(t.salary) : '')}${detail('Location', t.location)}${detail('Evidence', t.evidence, true)}</div></section>`;
+        <section class="card"><h2 class="card__title">Return-to-Work Outcome</h2><div class="details">${detail('Start date', t.date ? fmtDate(t.date) : '')}${detail('Employer', t.employer)}${detail('Position', t.position)}${detail('Salary', t.salary ? rm(t.salary) : '')}${detail('Location', t.location)}${detail('Evidence', t.evidence, true)}</div></section>`;
       if (work) footer = `<button type="button" class="btn btn--primary" data-act="rk-rtw" data-id="${esc(x.id)}">${x.rtw ? 'Update RTW' : 'Confirm RTW'}</button>`;
     } else {
       const k = x.closure;
@@ -1529,10 +1538,10 @@
     const body = `${isNew ? notice('green', 'ok', `Report ${esc(x.id)} was recorded on this phone (demo).`) : ''}
       <div class="case-head"><p class="h1">${esc(x.title)}</p><p class="sub">Submitted ${esc(fmtDT(x.createdAt))}</p><div class="chips">${pill(x.status, NZ_TONE[x.status])}</div></div>
       <section class="card"><h2 class="card__title">Report</h2><div class="details">${detail('Unit', x.unit)}${detail('Category', x.category)}${detail('Subcategory', x.subcategory)}${detail('Last updated', fmtDT(x.updatedAt))}${detail('Description', x.description, true)}</div></section>
-      <section class="card"><h2 class="card__title">Evidence files</h2>${x.files.map((f, i) => `<div class="row row--between"><span class="file">${icon('file', 14)}${esc(f.name)} · ${(f.size / 1024).toFixed(1)} KB</span><button type="button" class="link-btn" data-act="nz-download" data-id="${esc(x.id)}" data-i="${i}">Download</button></div>`).join('')}</section>
-      <section class="card"><h2 class="card__title">Links to the suspected misconduct</h2>${x.links.length ? `<p class="field__hint">Shown as text only so they are not opened by accident.</p>${x.links.map((l) => `<p class="link-text">${esc(l)}</p>`).join('')}` : empty('No links given.')}</section>
+      <section class="card"><h2 class="card__title">Evidence Files</h2>${x.files.map((f, i) => `<div class="row row--between"><span class="file">${icon('file', 14)}${esc(f.name)} · ${(f.size / 1024).toFixed(1)} KB</span><button type="button" class="link-btn" data-act="nz-download" data-id="${esc(x.id)}" data-i="${i}">Download</button></div>`).join('')}</section>
+      <section class="card"><h2 class="card__title">Links to the Suspected Misconduct</h2>${x.links.length ? `<p class="field__hint">Shown as text only so they are not opened by accident.</p>${x.links.map((l) => `<p class="link-text">${esc(l)}</p>`).join('')}` : empty('No links given.')}</section>
       <section class="card"><h2 class="card__title">Reporter</h2><div class="details">${detail('Officer', x.reporter.name)}${detail('State', x.reporter.state)}${detail('E-mail', x.reporter.email, true)}${detail('District or office', x.reporter.district)}${detail('PERKESO phone', x.reporter.officePhone)}</div></section>
-      <section class="card"><h2 class="card__title">Action history</h2><ul class="timeline">${x.history.map((h) => `<li><p class="timeline__when">${esc(fmtDM(h.at))}, ${esc(fmtTime(h.at))} · ${pill(h.status, NZ_TONE[h.status])}</p><p class="timeline__what"><b>${esc(h.by)}</b> — ${esc(h.text || h.note)}</p></li>`).join('')}</ul>
+      <section class="card"><h2 class="card__title">Action History</h2><ul class="timeline">${x.history.map((h) => `<li><p class="timeline__when">${esc(fmtDM(h.at))}, ${esc(fmtTime(h.at))} · ${pill(h.status, NZ_TONE[h.status])}</p><p class="timeline__what"><b>${esc(h.by)}</b> — ${esc(h.text || h.note)}</p></li>`).join('')}</ul>
         <p class="field__hint">The Naziran ES officer at HQ updates the action status on the web. You see the replies here.</p></section>`;
     return layout({ top: topBack(x.id, '#/nz'), body });
   }
@@ -1610,11 +1619,11 @@
         ${stat('Posts filled locally', cases.reduce((n, c) => n + filledOf(c), 0), `of ${cases.reduce((n, c) => n + c.posts, 0)} requested`, '', 'green')}
         ${stat('Closed', closed.length, `${cases.length ? Math.round((closed.length / cases.length) * 100) : 0}% of cases`, '#/basket?f=closed', 'green')}
         ${stat('Past SLA', late.length, 'Open cases over their SLA', '#/basket?f=sla', 'red')}</div>
-      <section class="card"><h2 class="card__title">Cases by category</h2>${bars(['PAPD', 'MyStep', 'Protégé', 'Normal'].map((k) => { const rows = cases.filter((c) => c.category === k); const l = rows.filter(pastSla).length; return { label: k, sub: `SLA ${D.SLA[k]} working days`, value: rows.length, text: `${rows.length}${l ? ` · ${l} late` : ''}`, href: `#/basket?cat=${encodeURIComponent(k)}` }; }))}</section>
-      ${!sup ? '' : `<section class="card"><h2 class="card__title">Performance by group</h2>${groups.map((g) => { const rows = cases.filter((c) => c.group === g); return `<div class="person"><span class="person__text"><span class="person__name" style="display:block">${g} officers · ${plural(rows.length, 'case')}</span>
+      <section class="card"><h2 class="card__title">Cases by Category</h2>${bars(['PAPD', 'MyStep', 'Protégé', 'Normal'].map((k) => { const rows = cases.filter((c) => c.category === k); const l = rows.filter(pastSla).length; return { label: k, sub: `SLA ${D.SLA[k]} working days`, value: rows.length, text: `${rows.length}${l ? ` · ${l} late` : ''}`, href: `#/basket?cat=${encodeURIComponent(k)}` }; }))}</section>
+      ${!sup ? '' : `<section class="card"><h2 class="card__title">Performance by Group</h2>${groups.map((g) => { const rows = cases.filter((c) => c.group === g); return `<div class="person"><span class="person__text"><span class="person__name" style="display:block">${g} officers · ${plural(rows.length, 'case')}</span>
         <span class="person__meta">${rows.reduce((n, c) => n + sentOf(c), 0)} candidates sent · <span class="text-green">${rows.filter((c) => c.status === 'Closed').length} closed</span> · <span class="text-red">${rows.filter(pastSla).length} past SLA</span></span></span></div>`; }).join('')}
         <p class="field__hint">Cases go to RE or RS by the salary limit set on the web.</p></section>`}
-      ${sup ? `<section class="card"><h2 class="card__title">Officer performance</h2>${officers.map((id) => { const rows = cases.filter((c) => c.officer === id); return `<a class="person" href="#/basket?officer=${id}" style="text-decoration:none;color:inherit"><span class="person__text"><span class="person__name" style="display:block">${esc(officer(id).name)}</span>
+      ${sup ? `<section class="card"><h2 class="card__title">Officer Performance</h2>${officers.map((id) => { const rows = cases.filter((c) => c.officer === id); return `<a class="person" href="#/basket?officer=${id}" style="text-decoration:none;color:inherit"><span class="person__text"><span class="person__name" style="display:block">${esc(officer(id).name)}</span>
         <span class="person__meta">${officer(id).group} · ${plural(rows.length, 'case')} · ${rows.reduce((n, c) => n + sentOf(c), 0)} sent · ${rows.filter((c) => c.status === 'Closed').length} closed</span></span>${rows.filter(pastSla).length ? pill(`${rows.filter(pastSla).length} past SLA`, 'red') : pill('On track', 'green')}</a>`; }).join('')}</section>` : ''}
       ${showRk ? `<h2 class="h2">Special referral performance</h2>${rkStats(rkVisible())}<a class="link-btn" href="#/referrals?tab=performance">Open special referrals</a>` : ''}`;
     return layout({ top: topBack('Reports', '#/home'), body, footer: '<button type="button" class="btn btn--ghost" data-act="rec-report-csv">Download report CSV</button>' });
@@ -1679,14 +1688,15 @@
     const dev = document.querySelector('.device').getBoundingClientRect();
     Object.assign(dlg.style, { left: `${dev.left}px`, top: `${dev.top}px`, width: `${dev.width}px`, height: `${dev.height}px`, borderRadius: getComputedStyle(document.querySelector('.device')).borderRadius });
   }
-  function openSheet(inner, onSubmit, { center = false } = {}) {
+  function openSheet(inner, onSubmit, { center = false, tall = false, stickyHead = '' } = {}) {
     if (dlg.open) dlg.close(); // a sheet opened from another sheet replaces it
     sheetSubmit = onSubmit;
-    dlg.innerHTML = `<div class="sheet-dialog__scrim" data-act="close-sheet"></div><form class="sheet${center ? ' sheet--center' : ''}" id="sheet-form" novalidate aria-labelledby="sheet-title">${center ? '' : '<div class="sheet__handle"></div>'}${inner}</form>`;
+    const cls = `sheet${center ? ' sheet--center' : ''}${tall ? ' sheet--tall' : ''}`;
+    dlg.innerHTML = `<div class="sheet-dialog__scrim" data-act="close-sheet"></div><form class="${cls}" id="sheet-form" novalidate aria-labelledby="sheet-title">${center ? '' : '<div class="sheet__handle"></div>'}${stickyHead}${inner}</form>`;
     placeSheet();
     dlg.showModal();
-    const first = dlg.querySelector('input:not([type=radio]):not([type=hidden]), textarea, select');
-    if (first && !center) first.focus(); else dlg.querySelector('.btn--primary, .btn')?.focus();
+    const first = dlg.querySelector('input:not([type=radio]):not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled])');
+    if (first && !center && !tall) first.focus(); else dlg.querySelector('.btn--primary, .btn, .sheet__close')?.focus();
   }
   function closeSheet() { if (dlg.open) dlg.close(); }
   dlg.addEventListener('close', () => { if (!dlg.open) { dlg.innerHTML = ''; sheetSubmit = null; } });
@@ -1731,6 +1741,346 @@
     openSheet(`<div class="sheet__body"><span class="confirm-icon">${icon(ic, 22)}</span><h2 class="sheet__title" id="sheet-title">${esc(title)}</h2><p class="sub">${esc(text)}</p></div>
       <div class="footer"><button type="button" class="btn btn--ghost" data-act="close-sheet">Cancel</button><button type="submit" class="btn btn--${tone}">${esc(ok)}</button></div>`, onOk, { center: true });
   }
+
+  // ---------- HOR / BAT digital endorsement forms (synced from web demo) ----------
+  const EF_EDU = {
+    hor: [
+      'Primary School or Below',
+      'PMR / PT3 or Equivalent',
+      'SPM / SKM Level 1 / SKM Level 2 / SKM Level 3',
+      'STPM or Equivalent',
+      'Diploma / Advanced Diploma / Graduate Diploma / DKM Level 4 / DLM Level 5',
+      'Bachelor or Equivalent',
+      'Master or Equivalent',
+      'PhD or Equivalent',
+    ],
+    bat: [
+      'Sekolah Rendah atau Ke Bawah',
+      'PMR / PT3 atau Yang Setaraf',
+      'SPM / SKM Tahap 1 / SKM Tahap 2 / SKM Tahap 3',
+      'STPM atau Yang Setaraf',
+      'Diploma / Diploma Lanjutan / Diploma Graduan Atasan / DKM Tahap 4 / DLM Tahap 5',
+      'Sarjana Muda atau Yang Setaraf',
+      'Sarjana atau Yang Setaraf',
+      'Doktor Falsafah (PhD) atau Yang Setaraf',
+    ],
+  };
+
+  const EF_LBL = {
+    hor: {
+      title: 'HIRING OUTCOME REPORT', sub: '', short: 'HOR',
+      linkIv: 'Link Existing Interview Session', linkIvOpt: 'Select an interview session to fill date and candidates',
+      A: 'Position Title (As posted in MYFutureJobs)', B: 'Company Name', C: 'Company Registration No (SSM/ROB/ROC etc)',
+      D: 'SOCSO Employer Code (If Applicable)', E: 'Employer Mobile No', F: 'Employer Email',
+      G: 'Interview Date & Time', H: 'Interview Location', I: 'Advertisement Link',
+      hint: 'Pick an existing candidate or jobseeker in any row to auto-populate their details.',
+      addRow: '+ Add Candidate Row', add10: '', row: 'Candidate', pick: 'Select Candidate', pickOpt: '— Pick / Manual —',
+      nric: 'NRIC', name: 'Name', phone: 'Mobile No', email: 'Email', gender: 'Gender', genders: ['Male', 'Female'],
+      edu: 'Educational Level', eduOpt: '— Level 1–8 —', res: 'Result', results: ['Pass', 'Fail', 'Absent', 'Pending'],
+      rem: 'Remark (If Failed)', remReq: 'Reason required', remOpt: 'Remark', remove: 'Remove',
+      empDecl: "Employer's Declaration", offDecl: "PERKESO Officer's Declaration", pickOff: 'Select PERKESO Officer',
+      dName: 'Name', dPos: 'Position', dDate: 'Date', sig: 'Signature', clear: 'Clear',
+      empStamp: 'Official Stamp of Employer', offStamp: 'Official Stamp of PERKESO Officer',
+      empNote: 'Only the Employer role can sign. RE, RS, Supervisor and Supervisor (HQ) can edit the other fields.',
+      offNote: 'Only Recruitment Officers (RE/RS), Supervisors and Supervisor (HQ) can edit this section.',
+      nota: '',
+      agree: 'I declare that all information given above is correct and valid. I truly understand that should there be incorrect or false information in this report, may cause delay in processing or potential rejection of the application.',
+      submit: 'Submit HOR Endorsement',
+      req: (x) => `Enter ${x.toLowerCase()}.`, errEmail: 'Enter a valid e-mail address.',
+      errRem: 'Enter the reason for each failed candidate.', errAgree: 'Tick the declaration to continue.',
+      posOf: (o) => `Recruitment Officer (${o.group}) · Grade ${o.grade}`,
+    },
+    bat: {
+      title: 'BORANG AKUAN TEMU DUGA BAKAT TEMPATAN', sub: 'Permohonan Pengambilan Pekerja Asing', short: 'BAT',
+      linkIv: 'Pautan Sesi Temuduga Sedia Ada', linkIvOpt: 'Pilih sesi temuduga untuk auto-isi tarikh & calon',
+      A: 'Nama Jawatan (seperti yang diiklankan)', B: 'Nama Syarikat', C: 'No Pendaftaran Syarikat (SSM/ROB/ROC dll)',
+      D: 'No Kod Majikan PERKESO (Sekiranya Ada)', E: 'No Telefon Majikan', F: 'Emel Majikan',
+      G: 'Tarikh & Masa Temuduga', H: 'Lokasi Temuduga (ONLINE/FIZIKAL)', I: 'Link Pengiklanan',
+      hint: 'Pilih calon atau pencari kerja sedia ada di mana-mana baris untuk auto-isi maklumat mereka.',
+      addRow: '+ Tambah Baris', add10: '+ Tambah 10 Baris', row: 'Calon', pick: 'Pilih Calon', pickOpt: '— Pilih / Manual —',
+      nric: 'No Kad Pengenalan Malaysia', name: 'Nama Calon', phone: 'No Telefon', email: 'Emel', gender: 'Jantina', genders: ['Lelaki', 'Perempuan'],
+      edu: 'Tahap Pendidikan', eduOpt: '— Tahap 1–8 —', res: 'Keputusan', results: ['Lulus', 'Gagal', 'Tidak Hadir', 'Menunggu'],
+      rem: 'Ulasan (Sebab Gagal)', remReq: 'Sebab gagal (wajib)', remOpt: 'Ulasan', remove: 'Padam',
+      empDecl: 'Pengesahan Majikan', offDecl: 'Pengesahan Pegawai PERKESO', pickOff: 'Pilih Pegawai PERKESO',
+      dName: 'Nama', dPos: 'Jawatan', dDate: 'Tarikh', sig: 'Tandatangan', clear: 'Padam',
+      empStamp: 'Cop Syarikat', offStamp: 'Cop Pegawai',
+      empNote: 'Hanya peranan Majikan boleh menandatangani. Pegawai (RE/RS), Penyelia dan Penyelia (HQ) boleh mengemas kini maklumat lain.',
+      offNote: 'Hanya Pegawai Pengambilan (RE/RS), Penyelia dan Penyelia (HQ) boleh mengisi bahagian ini.',
+      nota: '**Nota: Borang ini hanya boleh dikemukakan selepas temu duga bersama calon tempatan dilaksanakan dan tempoh minimum pengiklanan selama 7 hari.',
+      agree: 'Saya membuat akuan ini dengan kepercayaan bahawa apa-apa yang tersebut di dalamnya adalah benar dan betul. Saya sesungguhnya faham sekiranya apa-apa maklumat yang saya berikan atau pengesahan akuan ini adalah tidak benar, tidak betul atau palsu, boleh menyebabkan kelewatan permohonan ini diproses atau permohonan boleh ditolak.',
+      submit: 'Hantar Pengesahan BAT',
+      req: (x) => `Isi ${x.toLowerCase()}.`, errEmail: 'Isi emel yang sah.',
+      errRem: 'Isi sebab gagal bagi setiap calon yang gagal.', errAgree: 'Tandakan akuan untuk meneruskan.',
+      posOf: (o) => `Pegawai Perkhidmatan Pekerjaan (${o.group}) · Gred ${o.grade}`,
+    },
+  };
+  let efCtx = null;
+
+  const efEduLevel = (s) => {
+    const t = String(s || '').toLowerCase();
+    if (/phd|doktor/.test(t)) return '8';
+    if (/sarjana muda|degree|bachelor/.test(t)) return '6';
+    if (/master|sarjana/.test(t)) return '7';
+    if (/diploma|dkm|dlm/.test(t)) return '5';
+    if (/stpm/.test(t)) return '4';
+    if (/spm|skm|certificate|sijil/.test(t)) return '3';
+    if (/pmr|pt3/.test(t)) return '2';
+    if (/primary|rendah/.test(t)) return '1';
+    return '';
+  };
+
+  const efResult = (type, raw, hasInterview) => {
+    const t = String(raw || '').toLowerCase();
+    const R = EF_LBL[type].results;
+    if (/hired|pass|lulus/.test(t)) return R[0];
+    if (/reject|fail|gagal/.test(t)) return R[1];
+    if (/absent|no show|tidak hadir/.test(t)) return R[2];
+    return raw || hasInterview ? R[3] : '';
+  };
+
+  function efPool(c) {
+    const seen = new Set();
+    const out = [];
+    const add = (group, key, x, extra = {}) => {
+      out.push({ group, key, ic: x.ic || '', name: x.name || '', phone: x.phone || '', email: x.email || '', education: x.education || '', ...extra });
+    };
+    c.candidates.forEach((x) => {
+      seen.add(x.ic || x.name);
+      add(`This Case (${c.id})`, `case:${x.id}`, x, { cid: x.id, result: x.result, interview: x.interview });
+    });
+    (db.jobseekerRecords || []).forEach((x, i) => {
+      if (seen.has(x.ic || x.name)) return;
+      seen.add(x.ic || x.name);
+      add('Jobseeker Management', `js:${i}`, x);
+    });
+    db.cases.filter((o) => o.id !== c.id).forEach((o) => {
+      o.candidates.forEach((x) => {
+        if (seen.has(x.ic || x.name)) return;
+        seen.add(x.ic || x.name);
+        add('Other Cases', `other:${o.id}:${x.id}`, x);
+      });
+    });
+    return out;
+  }
+
+  function efRowFrom(type, c, x, iv) {
+    const own = x.cid ? c.interviews.find((i) => i.candidates.includes(x.cid)) : null;
+    const use = iv || own || c.interviews.at(-1) || null;
+    const raw = x.cid ? (use?.results?.[x.cid] ?? x.result) : '';
+    return {
+      pick: x.key, nric: x.ic, name: x.name, phone: x.phone, email: x.email,
+      gender: '', edu: efEduLevel(x.education), result: x.cid ? efResult(type, raw, !!x.interview) : '', remark: '',
+    };
+  }
+
+  const efEmptyRow = () => ({ pick: '', nric: '', name: '', phone: '', email: '', gender: '', edu: '', result: '', remark: '' });
+
+  function efInitial(c, type) {
+    const L = EF_LBL[type];
+    const E = D.EMPLOYERS[c.employer] || {};
+    const iv = c.interviews.at(-1) || null;
+    const off = D.OFFICERS[c.officer] || {};
+    const today = nowISO().slice(0, 10);
+    const pool = efPool(c);
+    const rows = c.candidates.map((x) => efRowFrom(type, c, pool.find((p) => p.key === `case:${x.id}`), iv));
+    while (rows.length < 5) rows.push(efEmptyRow());
+    return {
+      iv: iv?.id || '', pos: c.title, company: c.employer, reg: E.reg || '', socso: c.msic ? `SOCSO-${c.msic}` : '',
+      empMobile: E.phone || '', empEmail: E.email || '', ivDT: iv?.at || '',
+      ivLoc: E.address ? (type === 'bat' ? `FIZIKAL - ${E.address}` : E.address) : '',
+      adLink: c.vac ? `https://candidates.myfuturejobs.gov.my/jobs/${c.vac}` : '',
+      rows, empName: E.person || '', empPos: E.designation || '', empDate: today, empSig: '',
+      offId: D.OFFICERS[c.officer] ? c.officer : '', offName: off.name || me().name,
+      offPos: off.group ? L.posOf(off) : access().roleLabel, offDate: today, offSig: '', agree: false,
+    };
+  }
+
+  function efRowHtml(type, i, row, pool, ro, caseId) {
+    const L = EF_LBL[type];
+    const dis = ro ? ' disabled' : '';
+    const opt = (v, l, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(l)}</option>`;
+    const grpNames = [`This Case (${caseId})`, 'Jobseeker Management', 'Other Cases'];
+    const groups = grpNames.map((g) => {
+      const items = pool.filter((p) => p.group === g);
+      return items.length ? `<optgroup label="${esc(g)}">${items.map((p) => opt(p.key, `${p.name} (${p.ic})`, p.key === row.pick)).join('')}</optgroup>` : '';
+    }).join('');
+    const f = (key, label, val, kind = 'text', extra = '') =>
+      `<div class="field"><label class="field__label">${esc(label)}</label><input class="input" data-f="${key}" type="${kind}" value="${esc(val)}"${dis} ${extra}></div>`;
+    return `<div class="efrm__row"><div class="efrm__row-head"><span class="efrm__no">${esc(L.row)} ${i + 1}</span>${ro ? '' : `<button type="button" class="link-btn" data-act="ef-del-row">${esc(L.remove)}</button>`}</div>
+      <div class="field"><label class="field__label">${esc(L.pick)}</label><select class="select" data-f="pick" data-change="ef-pick"${dis}>${opt('', L.pickOpt, !row.pick)}${groups}</select></div>
+      ${f('nric', L.nric, row.nric)}${f('name', L.name, row.name)}${f('phone', L.phone, row.phone, 'tel')}${f('email', L.email, row.email, 'email')}
+      <div class="field"><label class="field__label">${esc(L.gender)}</label><select class="select" data-f="gender"${dis}>${opt('', '—', !row.gender)}${L.genders.map((g) => opt(g, g, g === row.gender)).join('')}</select></div>
+      <div class="field"><label class="field__label">${esc(L.edu)}</label><select class="select" data-f="edu"${dis}>${opt('', L.eduOpt, !row.edu)}${EF_EDU[type].map((l, k) => opt(String(k + 1), `${k + 1}. ${l}`, String(k + 1) === row.edu)).join('')}</select></div>
+      <div class="field"><label class="field__label">${esc(L.res)}</label><select class="select efrm__res" data-f="result" data-change="ef-result" data-res="${esc(row.result)}"${dis}>${opt('', '—', !row.result)}${L.results.map((r) => opt(r, r, r === row.result)).join('')}</select></div>
+      ${f('remark', L.rem, row.remark, 'text', `placeholder="${esc(row.result === L.results[1] ? L.remReq : L.remOpt)}"`)}</div>`;
+  }
+
+  function efHtml(c, type, d, ro) {
+    const L = EF_LBL[type];
+    const canEditOfficer = role() === 'ro' || role() === 'sup';
+    const dis = ro ? ' disabled' : '';
+    const disEmpDetails = !canEditOfficer || ro ? ' disabled' : '';
+    const disOff = !canEditOfficer || ro ? ' disabled' : '';
+    const pool = efCtx.pool;
+    const opt = (v, l, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(l)}</option>`;
+    const fld = (code, label, name, val, kind = 'text') =>
+      `<div class="field"><label class="field__label" for="ef-${name}"><span class="efrm__code">${code}</span>${esc(label)}</label><input class="input" id="ef-${name}" name="${name}" type="${kind}" value="${esc(val)}"${dis}>${errSlot(name)}</div>`;
+    const plain = (label, name, val, kind = 'text', lock = dis) =>
+      `<div class="field"><label class="field__label" for="ef-${name}">${esc(label)}</label><input class="input" id="ef-${name}" name="${name}" type="${kind}" value="${esc(val)}"${lock}></div>`;
+    const sigBox = (id, locked, aria) =>
+      `<div class="field"><div class="row row--between"><span class="field__label">${esc(L.sig)}</span><button type="button" class="btn btn--ghost btn--sm" data-act="ef-sig-clear" data-id="${id}"${locked ? ' disabled' : ''}>${esc(L.clear)}</button></div>
+      <canvas class="efrm__sig" id="${id}" data-locked="${locked ? 'true' : 'false'}" aria-label="${esc(aria)}"${locked ? ' aria-disabled="true"' : ''}></canvas></div>`;
+    const ivs = c.interviews.length
+      ? `<div class="field"><label class="field__label" for="ef-iv">${esc(L.linkIv)}</label><select class="select" id="ef-iv" name="iv" data-change="ef-iv"${dis}>${opt('', L.linkIvOpt, !d.iv)}${c.interviews.map((i) => opt(i.id, `${i.id} · ${fmtDT(i.at)} · ${i.mode} (${plural(i.candidates.length, 'candidate')})`, i.id === d.iv)).join('')}</select></div>`
+      : '';
+    return `<div class="efrm">${ivs}
+      ${fld('A', L.A, 'pos', d.pos)}${fld('B', L.B, 'company', d.company)}${fld('C', L.C, 'reg', d.reg)}${fld('D', L.D, 'socso', d.socso)}
+      ${fld('E', L.E, 'empMobile', d.empMobile, 'tel')}${fld('F', L.F, 'empEmail', d.empEmail, 'email')}${fld('G', L.G, 'ivDT', d.ivDT, 'datetime-local')}${fld('H', L.H, 'ivLoc', d.ivLoc)}${fld('I', L.I, 'adLink', d.adLink, 'url')}
+      <hr class="efrm__sep"><p class="field__hint">${esc(L.hint)}</p>
+      <div id="ef-rows" class="efrm__rows">${d.rows.map((r, i) => efRowHtml(type, i, r, pool, ro, c.id)).join('')}</div>${errSlot('rows')}
+      ${ro ? '' : `<div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn--ghost btn--sm" style="flex:1" data-act="ef-add-row">${esc(L.addRow)}</button>${L.add10 ? `<button type="button" class="btn btn--ghost btn--sm" style="flex:1" data-act="ef-add-10">${esc(L.add10)}</button>` : ''}</div>`}
+      ${L.nota ? notice('amber', 'info', esc(L.nota)) : ''}
+      <hr class="efrm__sep">
+      <div class="efrm__decl"><p class="efrm__decl-title">${esc(L.empDecl)}</p><p class="field__hint">${esc(L.empNote)}</p>
+        ${sigBox('ef-sig-emp', true, L.empDecl)}${plain(L.dName, 'empName', d.empName, 'text', disEmpDetails)}${plain(L.dPos, 'empPos', d.empPos, 'text', disEmpDetails)}${plain(L.dDate, 'empDate', d.empDate, 'date', disEmpDetails)}<div class="efrm__stamp">${esc(L.empStamp)}</div></div>
+      <div class="efrm__decl"><p class="efrm__decl-title">${esc(L.offDecl)}</p>${!canEditOfficer ? `<p class="field__hint">${esc(L.offNote)}</p>` : ''}
+        <div class="field"><label class="field__label" for="ef-offId">${esc(L.pickOff)}</label><select class="select" id="ef-offId" name="offId" data-change="ef-off"${disOff}>${opt('', '—', !d.offId)}${Object.entries(D.OFFICERS).map(([id, o]) => opt(id, `${o.name} (${o.group} · ${o.state})`, id === d.offId)).join('')}</select></div>
+        ${sigBox('ef-sig-off', !canEditOfficer || ro, L.offDecl)}${plain(L.dName, 'offName', d.offName, 'text', disOff)}${plain(L.dPos, 'offPos', d.offPos, 'text', disOff)}${plain(L.dDate, 'offDate', d.offDate, 'date', disOff)}<div class="efrm__stamp">${esc(L.offStamp)}</div></div>
+      <label class="checkbox" style="align-items:flex-start"><input type="checkbox" name="agree"${d.agree ? ' checked' : ''}${dis}><span>${esc(L.agree)}</span></label>${errSlot('agree')}</div>`;
+  }
+
+  function efInitSigs() {
+    dlg.querySelectorAll('canvas.efrm__sig').forEach((cv) => {
+      const r = cv.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      cv.width = Math.max(200, Math.floor(r.width * dpr));
+      cv.height = Math.max(92, Math.floor(r.height * dpr));
+      const ctx = cv.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1f2937';
+      const src = efCtx.sigs[cv.id];
+      if (src) { const img = new Image(); img.onload = () => ctx.drawImage(img, 0, 0, r.width, r.height); img.src = src; }
+    });
+  }
+
+  function efOpen(c, type, data, ro = false) {
+    const L = EF_LBL[type];
+    efCtx = { caseId: c.id, type, ro, pool: efPool(c), sigs: {} };
+    const d = data || efInitial(c, type);
+    efCtx.sigs['ef-sig-emp'] = d.empSig || '';
+    efCtx.sigs['ef-sig-off'] = d.offSig || '';
+    const stickyHead = `<header class="sheet__sticky"><div><h2 class="sheet__title" id="sheet-title">${esc(L.title)}</h2>${L.sub ? `<p class="sub">${esc(L.sub)}</p>` : ''}</div><button type="button" class="sheet__close" data-act="close-sheet" aria-label="Close">✕</button></header>`;
+    const foot = ro
+      ? `</div><div class="footer"><button type="button" class="btn btn--ghost" data-act="close-sheet">Close</button></div>`
+      : `</div><div class="footer"><button type="button" class="btn btn--ghost" data-act="add-endorsement" data-id="${esc(c.id)}">← Back</button><button type="submit" class="btn btn--primary">${esc(L.submit)}</button></div>`;
+    openSheet(`<div class="sheet__body">${efHtml(c, type, d, ro)}${foot}`, ro ? null : (fd, form) => {
+      const need = [['pos', L.A], ['company', L.B], ['reg', L.C], ['empMobile', L.E], ['empEmail', L.F], ['ivDT', L.G], ['ivLoc', L.H]];
+      for (const [n, label] of need) if (!String(fd.get(n) || '').trim()) return fieldError(form, n, L.req(label));
+      if (!/^\S+@\S+\.\S+$/.test(String(fd.get('empEmail')).trim())) return fieldError(form, 'empEmail', L.errEmail);
+      const rows = [...form.querySelectorAll('.efrm__row')].map((row) => {
+        const o = {}; row.querySelectorAll('[data-f]').forEach((el) => { o[el.dataset.f] = el.value; }); return o;
+      });
+      const failedEl = [...form.querySelectorAll('.efrm__row')].find((row) => row.querySelector('[data-f=result]').value === L.results[1] && !row.querySelector('[data-f=remark]').value.trim())?.querySelector('[data-f=remark]');
+      if (failedEl) { failedEl.setAttribute('aria-invalid', 'true'); failedEl.focus(); return fieldError(form, 'rows', L.errRem); }
+      if (!fd.has('agree')) return fieldError(form, 'agree', L.errAgree);
+      const g = (k) => String(fd.get(k) || '').trim();
+      const data2 = {
+        iv: g('iv'), pos: g('pos'), company: g('company'), reg: g('reg'), socso: g('socso'),
+        empMobile: g('empMobile'), empEmail: g('empEmail'), ivDT: g('ivDT'), ivLoc: g('ivLoc'), adLink: g('adLink'),
+        rows, empName: g('empName'), empPos: g('empPos'), empDate: g('empDate'), empSig: efCtx.sigs['ef-sig-emp'] || '',
+        offId: g('offId'), offName: g('offName'), offPos: g('offPos'), offDate: g('offDate'), offSig: efCtx.sigs['ef-sig-off'] || '',
+        agree: true,
+      };
+      const count = rows.filter((r) => r.nric || r.name).length;
+      const ref = `${L.short}-2026-${String(Math.floor(10000 + Math.random() * 90000))}`;
+      const filled = c.filledLocally ?? hiredCount(c);
+      c.form = {
+        ref, type: type === 'hor' ? 'HOR (Expatriate)' : 'BAT (Foreign Worker)', kind: type,
+        postsAsked: Math.max(1, c.posts - filled), language: 'English', submittedAt: nowISO(),
+        status: 'Waiting for endorsement',
+        justification: `${L.short} submitted through the digital form (${plural(count, 'candidate')} recorded).`,
+        data: data2,
+      };
+      c.status = 'Waiting for endorsement';
+      log(c, `Submitted ${ref} through the digital ${L.short} form`);
+      save(); toast(`${L.short} endorsement submitted as ${ref}.`);
+    }, { tall: true, stickyHead });
+    efInitSigs();
+  }
+
+  const efRenumber = () => {
+    if (!efCtx) return;
+    dlg.querySelectorAll('.efrm__row').forEach((row, i) => {
+      row.querySelector('.efrm__no').textContent = `${EF_LBL[efCtx.type].row} ${i + 1}`;
+    });
+  };
+
+  function efSetRow(row, v) {
+    const L = EF_LBL[efCtx.type];
+    ['nric', 'name', 'phone', 'email', 'gender', 'edu', 'remark'].forEach((k) => { row.querySelector(`[data-f=${k}]`).value = v[k] ?? ''; });
+    const res = row.querySelector('[data-f=result]');
+    res.value = v.result || ''; res.dataset.res = res.value;
+    row.querySelector('[data-f=remark]').placeholder = res.value === L.results[1] ? L.remReq : L.remOpt;
+  }
+
+  function efChange(t, k) {
+    if (!efCtx) return;
+    const c = caseById(efCtx.caseId);
+    const type = efCtx.type;
+    const L = EF_LBL[type];
+    if (k === 'ef-pick') {
+      const x = efCtx.pool.find((p) => p.key === t.value);
+      const row = t.closest('.efrm__row');
+      if (x) efSetRow(row, { ...efRowFrom(type, c, x, c.interviews.find((i) => i.id === dlg.querySelector('#ef-iv')?.value)), pick: x.key });
+    }
+    if (k === 'ef-result') {
+      const row = t.closest('.efrm__row');
+      t.dataset.res = t.value;
+      row.querySelector('[data-f=remark]').placeholder = t.value === L.results[1] ? L.remReq : L.remOpt;
+    }
+    if (k === 'ef-iv') {
+      const iv = c.interviews.find((i) => i.id === t.value);
+      if (!iv) return;
+      dlg.querySelector('#ef-ivDT').value = iv.at;
+      const rows = iv.candidates.map((id) => efCtx.pool.find((p) => p.key === `case:${id}`)).filter(Boolean).map((p) => efRowFrom(type, c, p, iv));
+      while (rows.length < 5) rows.push(efEmptyRow());
+      dlg.querySelector('#ef-rows').innerHTML = rows.map((r, i) => efRowHtml(type, i, r, efCtx.pool, false, c.id)).join('');
+    }
+    if (k === 'ef-off') {
+      const o = D.OFFICERS[t.value];
+      if (!o) return;
+      dlg.querySelector('#ef-offName').value = o.name;
+      dlg.querySelector('#ef-offPos').value = L.posOf(o);
+    }
+  }
+
+  let efDraw = null;
+  document.addEventListener('pointerdown', (e) => {
+    const cv = e.target.closest?.('canvas.efrm__sig');
+    if (!cv || cv.dataset.locked === 'true') return;
+    const r = cv.getBoundingClientRect();
+    const ctx = cv.getContext('2d');
+    efDraw = cv;
+    cv.setPointerCapture(e.pointerId);
+    ctx.beginPath();
+    ctx.moveTo(e.clientX - r.left, e.clientY - r.top);
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!efDraw) return;
+    const r = efDraw.getBoundingClientRect();
+    const ctx = efDraw.getContext('2d');
+    ctx.lineTo(e.clientX - r.left, e.clientY - r.top);
+    ctx.stroke();
+  });
+  const efEnd = () => {
+    if (!efDraw || !efCtx) { efDraw = null; return; }
+    efCtx.sigs[efDraw.id] = efDraw.toDataURL('image/png');
+    efDraw = null;
+  };
+  document.addEventListener('pointerup', efEnd);
+  document.addEventListener('pointercancel', efEnd);
+
+  const efCard = (c) => `<section class="card"><div class="card__head"><h2 class="card__title">HOR / BAT Endorsement</h2></div><p class="sub">No HOR or BAT has been submitted for this vacancy.</p>${isHandling(c) && isOpen(c) ? `<button type="button" class="btn btn--primary btn--block" data-act="add-endorsement" data-id="${esc(c.id)}">Add Endorsement</button>` : ''}</section>`;
 
   // ---------- Actions ----------
   const log = (c, text) => c.activity.unshift({ at: nowISO(), by: me().name, text });
@@ -1967,6 +2317,58 @@
         delete ui.checklist[c.id];
         save(); go(`#/case/${encodeURIComponent(c.id)}/horbat`); toast(`Endorsed and sent to PAPD as ${p.id}.`);
       });
+    },
+    'add-endorsement': (el) => {
+      const c = caseById(el.dataset.id);
+      if (!c) return;
+      const stickyHead = `<header class="sheet__sticky"><div><h2 class="sheet__title" id="sheet-title">Add Endorsement</h2><p class="sub">Choose the endorsement form for ${esc(c.id)} (${esc(c.title)}).</p></div><button type="button" class="sheet__close" data-act="close-sheet" aria-label="Close">✕</button></header>`;
+      openSheet(`<div class="sheet__body"><div class="efrm-choice">
+        <button type="button" class="efrm-choice__btn" data-act="ef-choose" data-id="${esc(c.id)}" data-type="hor">
+          <span class="efrm-choice__badge">HOR</span>
+          <span class="efrm-choice__title">HOR Form</span>
+          <span class="efrm-choice__desc">Hiring Outcome Report — digital form pre-linked to this vacancy, employer, interviews, and candidates.</span>
+        </button>
+        <button type="button" class="efrm-choice__btn" data-act="ef-choose" data-id="${esc(c.id)}" data-type="bat">
+          <span class="efrm-choice__badge">BAT</span>
+          <span class="efrm-choice__title">BAT Form</span>
+          <span class="efrm-choice__desc">Borang Akuan Temu Duga Bakat Tempatan (Version 1.0 2026) — permohonan pengambilan pekerja asing.</span>
+        </button>
+      </div></div><div class="footer"><button type="button" class="btn btn--ghost" data-act="close-sheet">Cancel</button></div>`, null, { stickyHead });
+    },
+    'ef-choose': (el) => {
+      const c = caseById(el.dataset.id);
+      if (c) efOpen(c, el.dataset.type || 'hor');
+    },
+    'ef-view': (el) => {
+      const c = caseById(el.dataset.id);
+      if (c?.form?.data) efOpen(c, c.form.kind || 'hor', c.form.data, true);
+    },
+    'ef-add-row': () => {
+      if (!efCtx) return;
+      const box = dlg.querySelector('#ef-rows');
+      const idx = box.querySelectorAll('.efrm__row').length;
+      box.insertAdjacentHTML('beforeend', efRowHtml(efCtx.type, idx, efEmptyRow(), efCtx.pool, false, efCtx.caseId));
+    },
+    'ef-add-10': () => {
+      if (!efCtx) return;
+      const box = dlg.querySelector('#ef-rows');
+      const start = box.querySelectorAll('.efrm__row').length;
+      let html = '';
+      for (let i = 0; i < 10; i++) html += efRowHtml(efCtx.type, start + i, efEmptyRow(), efCtx.pool, false, efCtx.caseId);
+      box.insertAdjacentHTML('beforeend', html);
+    },
+    'ef-del-row': (el) => {
+      const box = dlg.querySelector('#ef-rows');
+      if (box.querySelectorAll('.efrm__row').length <= 1) return;
+      el.closest('.efrm__row')?.remove();
+      efRenumber();
+    },
+    'ef-sig-clear': (el) => {
+      const cv = dlg.querySelector(`#${el.dataset.id}`);
+      if (!cv || cv.dataset.locked === 'true') return;
+      const r = cv.getBoundingClientRect();
+      cv.getContext('2d').clearRect(0, 0, r.width, r.height);
+      if (efCtx) efCtx.sigs[el.dataset.id] = '';
     },
 
     // Supervisor
@@ -2627,6 +3029,7 @@
     if (k === 'rec-status') document.getElementById('rec-number').hidden = t.value !== 'fewer';
     if (k === 'correct-field') { const p = papdById(t.dataset.id); document.getElementById('f-current').textContent = p.company[t.value]; }
     if (k === 'proof') { const f = t.files[0]; document.getElementById('proof-name').textContent = f ? f.name : 'Upload attendance sheet or photo'; }
+    if (k && k.startsWith('ef-')) efChange(t, k);
   });
   window.addEventListener('hashchange', render);
   window.addEventListener('storage', (e) => { if (e.key === DB_KEY) { db = loadDb(); render(); } });

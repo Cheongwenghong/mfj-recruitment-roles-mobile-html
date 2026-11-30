@@ -671,3 +671,123 @@ button.seg[aria-pressed='true'] { outline: 2px solid var(--navy); outline-offset
 .fits__no { background: var(--red-soft); color: var(--red-ink); }
 .note-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .note-list li { display: grid; gap: 2px; padding: 9px 11px; border-radius: 10px; background: var(--page); font-size: 12.5px; color: var(--navy); }
+
+/* ---------- Digital HOR / BAT endorsement forms (synced from web demo) ---------- */
+.sheet--tall { max-block-size: 94%; }
+.sheet__sticky {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 16px 10px 20px;
+  background: #fff;
+  border-block-end: 1px solid var(--line);
+}
+.sheet__sticky .sheet__title { font-size: 15px; line-height: 1.25; margin: 0; }
+.sheet__sticky .sub { margin-block-start: 2px; font-size: 12px; }
+.sheet__close {
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--navy);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.sheet__close:hover { background: var(--grey-soft); }
+.sheet--tall .sheet__body {
+  padding-block-start: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(91 101 119 / 50%) transparent;
+}
+.sheet--tall .sheet__body::-webkit-scrollbar { width: 6px; height: 6px; }
+.sheet--tall .sheet__body::-webkit-scrollbar-track { background: transparent; }
+.sheet--tall .sheet__body::-webkit-scrollbar-thumb { background-color: rgb(91 101 119 / 50%); border-radius: 999px; }
+
+.efrm-choice { display: grid; gap: 10px; }
+.efrm-choice__btn {
+  text-align: start;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  padding: 14px;
+  display: grid;
+  gap: 5px;
+  cursor: pointer;
+}
+.efrm-choice__btn:hover { border-color: var(--blue); background: #f8faff; }
+.efrm-choice__badge {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+.efrm-choice__title { font-size: 15px; font-weight: 700; color: var(--navy); }
+.efrm-choice__desc { font-size: 12px; color: var(--muted); }
+
+.efrm { display: grid; gap: 12px; }
+.efrm__sep { border: 0; border-block-start: 1px solid var(--line); margin: 4px 0; }
+.efrm__code {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 20px;
+  block-size: 18px;
+  padding-inline: 4px;
+  border-radius: 4px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 700;
+  margin-inline-end: 6px;
+}
+.efrm__rows { display: grid; gap: 10px; }
+.efrm__row {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fcfdff;
+}
+.efrm__row-head { display: flex; justify-content: space-between; align-items: center; }
+.efrm__no { font-size: 12.5px; font-weight: 700; color: var(--navy); }
+.efrm__res[data-res="Pass"], .efrm__res[data-res="Lulus"] { background: var(--green-soft); color: var(--green); border-color: #b8dfc4; font-weight: 600; }
+.efrm__res[data-res="Fail"], .efrm__res[data-res="Gagal"] { background: var(--red-soft); color: var(--red-ink); border-color: #f3c1b8; font-weight: 600; }
+.efrm__res[data-res="Absent"], .efrm__res[data-res="Tidak Hadir"] { background: var(--amber-soft); color: var(--amber-ink); border-color: #eed699; font-weight: 600; }
+.efrm__decl { display: grid; gap: 10px; }
+.efrm__decl-title { font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: var(--navy); margin: 0; }
+.efrm__sig {
+  inline-size: 100%;
+  block-size: 92px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+  cursor: crosshair;
+  touch-action: none;
+  display: block;
+}
+.efrm__sig[data-locked="true"] {
+  cursor: not-allowed;
+  background: var(--grey-soft);
+}
+.efrm__stamp {
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  min-block-size: 56px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  background: var(--page);
+  text-align: center;
+  padding: 6px;
+}
