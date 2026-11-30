@@ -14,6 +14,10 @@
         <p class="about__logo"><span class="logo__my">MYFuture</span><span class="logo__jobs">Jobs</span></p>
         <h1>Caseworker app · Recruitment &amp; PAPD</h1>
         <p>A clickable phone mock-up of the caseworker mobile flows from the MFJ 2.0 SRS (SRS-RC-001 to RC-010, SRS-PD-001 to PD-005). Changes are kept in this browser.</p>
+        <button type="button" id="focus-phone-btn" class="about__focus" data-act="focus-phone">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          Focus Phone Screen
+        </button>
         <h2>Demo accounts</h2>
         <ul id="about-users"></ul>
         <p class="about__note muted">The mobile app is for caseworkers. Employers use the employer app, and system administrators change settings and SLA rules on the web only (SRS-GN-001).</p>
@@ -33,6 +37,7 @@
       </div>
     </div>
 
+    <button type="button" id="exit-focus-btn" class="focus-exit" data-act="focus-phone" aria-label="Exit Focus Phone Screen" hidden>✕ Exit Focus</button>
     <dialog id="sheet" class="sheet-dialog"></dialog>
     <noscript><p style="text-align:center">This demo needs JavaScript.</p></noscript>
 

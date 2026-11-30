@@ -249,12 +249,24 @@
     const routeChanged = r.key !== lastRoute;
     const app = document.getElementById('app');
     const scroll = routeChanged ? 0 : document.getElementById('view')?.scrollTop || 0;
+    const tabsScroll = app.querySelector('.tabs')?.scrollLeft || 0;
     const active = document.activeElement?.id;
     const caret = document.activeElement?.selectionStart;
     const out = screen(r);
     app.innerHTML = typeof out === 'string' ? out : out.html;
     const view = document.getElementById('view');
     if (view) view.scrollTop = scroll;
+    const tabsEl = app.querySelector('.tabs');
+    if (tabsEl) {
+      tabsEl.scrollLeft = tabsScroll;
+      const selTab = tabsEl.querySelector('[aria-selected="true"]');
+      if (selTab) {
+        const left = selTab.offsetLeft;
+        const right = left + selTab.offsetWidth;
+        if (left < tabsEl.scrollLeft) tabsEl.scrollLeft = Math.max(0, left - 16);
+        else if (right > tabsEl.scrollLeft + tabsEl.clientWidth) tabsEl.scrollLeft = right - tabsEl.clientWidth + 16;
+      }
+    }
     if (!routeChanged && active && document.getElementById(active)) {
       const el = document.getElementById(active);
       el.focus({ preventScroll: true });
@@ -2125,6 +2137,12 @@
 
   const ACTIONS = {
     'close-sheet': () => closeSheet(),
+    'focus-phone': () => {
+      const on = document.body.classList.toggle('is-focused');
+      const exitBtn = document.getElementById('exit-focus-btn');
+      if (exitBtn) exitBtn.hidden = !on;
+      if (dlg.open) placeSheet();
+    },
     toast: (el) => toast(el.dataset.msg),
     'demo-accounts': () => {
       openSheet(`${sheetHead('Demo accounts', 'Choose a caseworker to sign in. No real password is needed.')}
@@ -3032,6 +3050,11 @@
     if (k && k.startsWith('ef-')) efChange(t, k);
   });
   window.addEventListener('hashchange', render);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.body.classList.contains('is-focused') && !dlg.open) {
+      ACTIONS['focus-phone']();
+    }
+  });
   window.addEventListener('storage', (e) => { if (e.key === DB_KEY) { db = loadDb(); render(); } });
 
   // About panel (desktop only): quick sign-in for showcasing.
