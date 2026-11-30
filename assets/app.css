@@ -132,26 +132,6 @@ svg { flex: none; }
 }
 .focus-exit:hover { background: rgb(35 45 72 / 0.95); border-color: rgb(255 255 255 / 0.4); }
 
-@media (min-width: 601px) {
-  body.is-focused {
-    background: #0b1020;
-    overflow: hidden;
-  }
-  body.is-focused .about { display: none; }
-  body.is-focused .stage {
-    block-size: 100dvh;
-    min-block-size: 0;
-    padding: 24px;
-    gap: 0;
-  }
-  body.is-focused .device {
-    block-size: calc(100dvh - 48px);
-    max-block-size: calc(100dvh - 48px);
-    inline-size: calc((100dvh - 48px) * 390 / 844);
-    aspect-ratio: 390 / 844;
-    box-shadow: 0 0 0 11px #141a2b, 0 0 0 12px #3a4258, 0 36px 80px rgb(0 0 0 / 0.65);
-  }
-}
 @media (max-width: 600px) {
   .about__focus, .focus-exit { display: none !important; }
 }
@@ -195,6 +175,30 @@ svg { flex: none; }
   .device { inline-size: 100%; block-size: 100dvh; border-radius: 0; box-shadow: none; }
   .statusbar { display: none; }
   .screen { padding-block-start: env(safe-area-inset-top); }
+}
+
+@media (min-width: 601px) {
+  body.is-focused {
+    background: #0b1020;
+    overflow: hidden;
+  }
+  body.is-focused .about { display: none; }
+  body.is-focused .stage {
+    display: flex;
+    block-size: 100dvh;
+    min-block-size: 0;
+    padding: 24px;
+    gap: 0;
+  }
+  body.is-focused .device {
+    block-size: calc(100dvh - 48px);
+    max-block-size: calc(100dvh - 48px);
+    inline-size: calc((100dvh - 48px) * 390 / 844);
+    aspect-ratio: 390 / 844;
+    border-radius: 48px;
+    box-shadow: 0 0 0 11px #141a2b, 0 0 0 12px #3a4258, 0 36px 80px rgb(0 0 0 / 0.65);
+  }
+  body.is-focused .statusbar { display: flex; }
 }
 
 /* ---------- Screen chrome ---------- */
