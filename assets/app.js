@@ -215,9 +215,99 @@
   const layout = ({ top = '', body = '', footer = '', nav = '' }) =>
     `${top}<main class="view" id="view">${body}</main>${footer ? `<div class="footer">${footer}</div>` : ''}${nav ? tabbar(nav) : ''}`;
   const chips = (list) => `<div class="chips">${list.map((t, i) => `<span class="tag${i === 0 ? ' tag--blue' : ''}">${esc(t)}</span>`).join('')}</div>`;
-  const stat = (label, value, hint = '', href = '', tone = '') => {
-    const inner = `<span class="stat__label">${label}</span><span class="stat__value">${value}</span>${hint ? `<span class="stat__hint">${esc(hint)}</span>` : ''}`;
-    return href ? `<a class="stat${tone ? ` stat--${tone}` : ''}" href="${esc(href)}">${inner}</a>` : `<div class="stat${tone ? ` stat--${tone}` : ''}">${inner}</div>`;
+  // Material icons (Apache-2.0) and default tones for stat cards, matching the web demo.
+  const MAT_ICONS = {
+    assignment_turned_in: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="m18 9-1.41-1.42L10 14.17l-2.59-2.58L6 13l4 4zm1-6h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-.14 0-.27.01-.4.04a2.008 2.008 0 0 0-1.44 1.19c-.1.23-.16.49-.16.77v14c0 .27.06.54.16.78s.25.45.43.64c.27.27.62.47 1.01.55.13.02.26.03.4.03h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7-.25c.41 0 .75.34.75.75s-.34.75-.75.75-.75-.34-.75-.75.34-.75.75-.75zM19 19H5V5h14v14z"/></svg>',
+    autorenew: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M12 6v3l4-4-4-4v3c-4.42 0-8 3.58-8 8 0 1.57.46 3.03 1.24 4.26L6.7 14.8A5.87 5.87 0 0 1 6 12c0-3.31 2.69-6 6-6zm6.76 1.74L17.3 9.2c.44.84.7 1.79.7 2.8 0 3.31-2.69 6-6 6v-3l-4 4 4 4v-3c4.42 0 8-3.58 8-8 0-1.57-.46-3.03-1.24-4.26z"/></svg>',
+    cases: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M3 9H1v11c0 1.11.89 2 2 2h17v-2H3V9z"/><path d="M18 5V3c0-1.1-.9-2-2-2h-4c-1.1 0-2 .9-2 2v2H5v11c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5h-5zm-6-2h4v2h-4V3zm9 13H7V7h14v9z"/></svg>',
+    description: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M8 16h8v2H8zm0-4h8v2H8zm6-10H6c-1.1 0-2 .9-2 2v16c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11z"/></svg>',
+    fact_check: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill-rule="evenodd"><path d="M20 3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H4V5h16v14z"/><path d="M19.41 10.42 17.99 9l-3.17 3.17-1.41-1.42L12 12.16 14.82 15zM5 7h5v2H5zm0 4h5v2H5zm0 4h5v2H5z"/></g></svg>',
+    add_circle: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>',
+    flight_takeoff: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M2.5 19h19v2h-19v-2zm19.57-9.36c-.21-.8-1.04-1.28-1.84-1.06L14.92 10l-6.9-6.43-1.93.51 4.14 7.17-4.97 1.33-1.97-1.54-1.45.39 2.59 4.49L21 11.49c.81-.23 1.28-1.05 1.07-1.85z"/></svg>',
+    forward_to_inbox: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h9v-2H4V8l8 5 8-5v5h2V6c0-1.1-.9-2-2-2zm-8 7L4 6h16l-8 5zm7 4 4 4-4 4v-3h-4v-2h4v-3z"/></svg>',
+    gavel: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M1 21h12v2H1v-2zM5.24 8.07l2.83-2.83 14.14 14.14-2.83 2.83L5.24 8.07zM12.32 1l5.66 5.66-2.83 2.83-5.66-5.66L12.32 1zM3.83 9.48l5.66 5.66-2.83 2.83L1 12.31l2.83-2.83z"/></svg>',
+    group: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M9 13.75c-2.34 0-7 1.17-7 3.5V19h14v-1.75c0-2.33-4.66-3.5-7-3.5zM4.34 17c.84-.58 2.87-1.25 4.66-1.25s3.82.67 4.66 1.25H4.34zM9 12c1.93 0 3.5-1.57 3.5-3.5S10.93 5 9 5 5.5 6.57 5.5 8.5 7.07 12 9 12zm0-5c.83 0 1.5.67 1.5 1.5S9.83 10 9 10s-1.5-.67-1.5-1.5S8.17 7 9 7zm7.04 6.81c1.16.84 1.96 1.96 1.96 3.44V19h4v-1.75c0-2.02-3.5-3.17-5.96-3.44zM15 12c1.93 0 3.5-1.57 3.5-3.5S16.93 5 15 5c-.54 0-1.04.13-1.5.35.63.89 1 1.98 1 3.15s-.37 2.26-1 3.15c.46.22.96.35 1.5.35z"/></svg>',
+    handshake: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M12.22 19.85c-.18.18-.5.21-.71 0a.504.504 0 0 1 0-.71l3.39-3.39-1.41-1.41-3.39 3.39c-.19.2-.51.19-.71 0a.504.504 0 0 1 0-.71l3.39-3.39-1.41-1.41-3.39 3.39c-.18.18-.5.21-.71 0a.513.513 0 0 1 0-.71l3.39-3.39-1.42-1.41-3.39 3.39c-.18.18-.5.21-.71 0a.513.513 0 0 1 0-.71L9.52 8.4l1.87 1.86c.95.95 2.59.94 3.54 0 .98-.98.98-2.56 0-3.54l-1.86-1.86.28-.28c.78-.78 2.05-.78 2.83 0l4.24 4.24c.78.78.78 2.05 0 2.83l-8.2 8.2zm9.61-6.78a4.008 4.008 0 0 0 0-5.66l-4.24-4.24a4.008 4.008 0 0 0-5.66 0l-.28.28-.28-.28a4.008 4.008 0 0 0-5.66 0L2.17 6.71a3.992 3.992 0 0 0-.4 5.19l1.45-1.45a2 2 0 0 1 .37-2.33l3.54-3.54c.78-.78 2.05-.78 2.83 0l3.56 3.56c.18.18.21.5 0 .71-.21.21-.53.18-.71 0L9.52 5.57l-5.8 5.79c-.98.97-.98 2.56 0 3.54.39.39.89.63 1.42.7a2.458 2.458 0 0 0 2.12 2.12 2.458 2.458 0 0 0 2.12 2.12c.07.54.31 1.03.7 1.42.47.47 1.1.73 1.77.73.67 0 1.3-.26 1.77-.73l8.21-8.19z"/></svg>',
+    hourglass_top: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="m6 2 .01 6L10 12l-3.99 4.01L6 22h12v-6l-4-4 4-3.99V2H6zm10 14.5V20H8v-3.5l4-4 4 4z"/></svg>',
+    how_to_reg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M11 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0-6c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zM5 18c.2-.63 2.57-1.68 4.96-1.94l2.04-2a9.34 9.34 0 0 0-1-.06c-2.67 0-8 1.34-8 4v2h9l-2-2H5zm15.6-5.5-5.13 5.17-2.07-2.08L12 17l3.47 3.5L22 13.91z"/></svg>',
+    inbox: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5v-3h3.56c.69 1.19 1.97 2 3.45 2s2.75-.81 3.45-2H19v3zm0-5h-4.99c0 1.1-.9 2-2 2s-2-.9-2-2H5V5h14v9z"/></svg>',
+    mark_email_read: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h8v-2H4V8l8 5 8-5v5h2V6c0-1.1-.9-2-2-2zm-8 7L4 6h16l-8 5zm5.34 11-3.54-3.54 1.41-1.41 2.12 2.12 4.24-4.24L23 16.34 17.34 22z"/></svg>',
+    pending_actions: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M17 12c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zm1.65 7.35L16.5 17.2V14h1v2.79l1.85 1.85-.7.71zM18 3h-3.18C14.4 1.84 13.3 1 12 1s-2.4.84-2.82 2H6c-1.1 0-2 .9-2 2v15c0 1.1.9 2 2 2h6.11a6.743 6.743 0 0 1-1.42-2H6V5h2v3h8V5h2v5.08c.71.1 1.38.31 2 .6V5c0-1.1-.9-2-2-2zm-6 2c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z"/></svg>',
+    rate_review: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17l-.59.59-.58.58V4h16v12zm-9.5-2H18v-2h-5.5zm3.86-5.87c.2-.2.2-.51 0-.71l-1.77-1.77c-.2-.2-.51-.2-.71 0L6 11.53V14h2.47l5.89-5.87z"/></svg>',
+    rule: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M16.54 11 13 7.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L16.54 11zM11 7H2v2h9V7zm10 6.41L19.59 12 17 14.59 14.41 12 13 13.41 15.59 16 13 18.59 14.41 20 17 17.41 19.59 20 21 18.59 18.41 16 21 13.41zM11 15H2v2h9v-2z"/></svg>',
+    schedule: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>',
+    school: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M12 3 1 9l4 2.18v6L12 21l7-3.82v-6l2-1.09V17h2V9L12 3zm6.82 6L12 12.72 5.18 9 12 5.28 18.82 9zM17 15.99l-5 2.73-5-2.73v-3.72L12 15l5-2.73v3.72z"/></svg>',
+    send: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="m4.01 6.03 7.51 3.22-7.52-1 .01-2.22m7.5 8.72L4 17.97v-2.22l7.51-1M2.01 3 2 10l15 2-15 2 .01 7L23 12 2.01 3z"/></svg>',
+    task_alt: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M22 5.18 10.59 16.6l-4.24-4.24 1.41-1.41 2.83 2.83 10-10L22 5.18zm-2.21 5.04c.13.57.21 1.17.21 1.78 0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8c1.58 0 3.04.46 4.28 1.25l1.44-1.44A9.9 9.9 0 0 0 12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10c0-1.19-.22-2.33-.6-3.39l-1.61 1.61z"/></svg>',
+    thumb_down: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm0 12-4.34 4.34L12 14H3v-2l3-7h9v10zm4-12h4v12h-4z"/></svg>',
+    thumb_up: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.58 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM9 9l4.34-4.34L12 10h9v2l-3 7H9V9zM1 9h4v12H1z"/></svg>',
+    verified: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M23 11.99 20.56 9.2l.34-3.69-3.61-.82L15.4 1.5 12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 11.99l2.44 2.79-.34 3.7 3.61.82 1.89 3.2 3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69 2.44-2.8zm-3.95 1.48-.56.65.08.85.18 1.95-1.9.43-.84.19-.44.74-.99 1.68-1.78-.77-.8-.34-.79.34-1.78.77-.99-1.67-.44-.74-.84-.19-1.9-.43.18-1.96.08-.85-.56-.65L3.67 12l1.29-1.48.56-.65-.09-.86-.18-1.94 1.9-.43.84-.19.44-.74.99-1.68 1.78.77.8.34.79-.34 1.78-.77.99 1.68.44.74.84.19 1.9.43-.18 1.95-.08.85.56.65 1.29 1.47-1.28 1.48z"/><path d="m10.09 13.75-2.32-2.33-1.48 1.49 3.8 3.81 7.34-7.36-1.48-1.49z"/></svg>',
+    warning: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>',
+    work: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M20 6h-4V4c0-1.11-.89-2-2-2h-4c-1.11 0-2 .89-2 2v2H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-6 0h-4V4h4v2z"/></svg>',
+    workspace_premium: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M9.68 13.69 12 11.93l2.31 1.76-.88-2.85L15.75 9h-2.84L12 6.19 11.09 9H8.25l2.31 1.84-.88 2.85zM20 10c0-4.42-3.58-8-8-8s-8 3.58-8 8c0 2.03.76 3.87 2 5.28V23l6-2 6 2v-7.72A7.96 7.96 0 0 0 20 10zm-8-6c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6 2.69-6 6-6zm0 15-4 1.02v-3.1c1.18.68 2.54 1.08 4 1.08s2.82-.4 4-1.08v3.1L12 19z"/></svg>',
+  };
+
+  const STAT_META = {
+    New: ['add_circle', 'blue'],
+    'In progress': ['autorenew', ''],
+    'Waiting for interview result': ['hourglass_top', 'amber'],
+    'Waiting for endorsement': ['fact_check', 'amber'],
+    'Sent to PAPD': ['send', ''],
+    Closed: ['task_alt', ''],
+    PAPD: ['flight_takeoff', ''],
+    MyStep: ['school', ''],
+    'Protégé': ['workspace_premium', ''],
+    Normal: ['work', ''],
+    'Within SLA': ['verified', 'green'],
+    'Past SLA': ['warning', 'red'],
+    'Due within 3 working days': ['schedule', 'amber'],
+    'Posts filled locally': ['how_to_reg', 'green'],
+    'Candidates sent': ['forward_to_inbox', 'blue'],
+    'Received this month': ['inbox', ''],
+    'Past review target': ['warning', 'red'],
+    'To recommend': ['rate_review', 'blue'],
+    'To certify': ['gavel', 'amber'],
+    'Letters issued': ['mark_email_read', 'green'],
+    Exempt: ['rule', ''],
+    'Recommended by you': ['assignment_turned_in', 'green'],
+    'Certified by you': ['assignment_turned_in', 'green'],
+    Supported: ['thumb_up', ''],
+    'Profiles for this job order': ['description', 'blue'],
+    'Successful candidates': ['task_alt', 'green'],
+    'In process': ['schedule', 'amber'],
+    'Total candidates': ['group', 'blue'],
+    'Placements recorded': ['how_to_reg', 'green'],
+    Candidates: ['group', 'blue'],
+    'Sent to employer': ['forward_to_inbox', ''],
+    'RM 5,000 – 9,999': ['autorenew', 'blue'],
+    'RM 10,000 and above': ['workspace_premium', 'amber'],
+    'Workload monitoring': ['group', 'green'],
+    Received: ['inbox', ''],
+    Approved: ['thumb_up', 'green'],
+    Rejected: ['thumb_down', 'red'],
+    'Open, past target': ['warning', 'red'],
+    'Special referrals': ['handshake', 'blue'],
+    Active: ['pending_actions', 'amber'],
+    Interventions: ['forward_to_inbox', ''],
+    Placed: ['work', 'green'],
+    'All reports': ['description', 'blue'],
+    'Being acted on': ['autorenew', ''],
+    Resolved: ['task_alt', 'green'],
+    Cases: ['cases', 'blue'],
+    'All candidates': ['group', 'blue'],
+    'New candidates': ['add_circle', ''],
+    'Jobseeker records': ['description', 'green'],
+    'OB – LOE': ['handshake', ''],
+  };
+
+  const stat = (label, value, hint = '', href = '', tone, ic) => {
+    const [defIc, defTone] = STAT_META[label] || ['', ''];
+    const useIc = ic ?? defIc;
+    const rawTone = tone === undefined || tone === '' ? defTone : tone;
+    const useTone = rawTone === 'neutral' ? '' : rawTone;
+    const badge = useIc && MAT_ICONS[useIc] ? `<span class="stat__icon" data-icon="${useIc}" aria-hidden="true">${MAT_ICONS[useIc]}</span>` : '';
+    const inner = `${badge}<span class="stat__label">${label}</span><span class="stat__value">${value}</span>${hint ? `<span class="stat__hint">${esc(hint)}</span>` : ''}`;
+    return href ? `<a class="stat${useTone ? ` stat--${useTone}` : ''}" href="${esc(href)}">${inner}</a>` : `<div class="stat${useTone ? ` stat--${useTone}` : ''}">${inner}</div>`;
   };
   const detail = (label, value, wide = false) => `<div class="${wide ? 'detail--wide' : ''}"><p class="detail__label">${esc(label)}</p><p class="detail__value">${value === undefined || value === null || value === '' ? '—' : esc(value)}</p></div>`;
   const notice = (tone, ic, html) => `<div class="notice notice--${tone}" role="status">${icon(ic, 18)}<div>${html}</div></div>`;
@@ -374,23 +464,22 @@
   }
 
   function recDashboard(all) {
-    const open = all.filter(isOpen);
     const late = all.filter(pastSla);
     const running = all.filter(slaRunning);
     const by = (s) => all.filter((c) => (s === 'Sent to PAPD' ? SENT_STATUSES.includes(c.status) : c.status === s)).length;
-    return `<h2 class="h2">By status</h2><div class="stats">
-        ${STATUS_ROW.map(([s, f]) => stat(s, by(s), '', `#/basket?f=${f}`, s === 'Sent to PAPD' ? 'green' : '')).join('')}</div>
-      <h2 class="h2">By category</h2><div class="stats">
+    return `<h2 class="h2">By Status</h2><div class="stats">
+        ${STATUS_ROW.map(([s, f]) => stat(s, by(s), '', `#/basket?f=${f}`, s === 'Sent to PAPD' ? 'green' : undefined)).join('')}</div>
+      <h2 class="h2">By Category</h2><div class="stats">
         ${['PAPD', 'MyStep', 'Protégé', 'Normal'].map((k) => stat(k, all.filter((c) => c.category === k).length, `SLA ${D.SLA[k]} working days`, `#/basket?cat=${encodeURIComponent(k)}`)).join('')}</div>
       <h2 class="h2">By SLA</h2><div class="stats">
-        ${stat('Within SLA', running.length - late.length, 'Open and inside the SLA', '#/basket?f=within', 'green')}
-        ${stat('Past SLA', late.length, 'Act on these first', '#/basket?f=sla', 'red')}
-        ${stat('Due within 3 working days', running.filter(dueSoon).length, 'Close to the SLA', '#/basket?f=due')}</div>
-      <h2 class="h2">By outcome</h2><div class="stats">
+        ${stat('Within SLA', running.length - late.length, 'Open cases still inside their SLA', '#/basket?f=within', 'green')}
+        ${stat('Past SLA', late.length, 'Open cases over their SLA – act first', '#/basket?f=sla', 'red')}
+        ${stat('Due within 3 working days', running.filter(dueSoon).length, 'Open cases close to their SLA', '#/basket?f=due', 'amber')}</div>
+      <h2 class="h2">By Outcome</h2><div class="stats">
         ${stat('Posts filled locally', all.reduce((n, c) => n + filledOf(c), 0), `of ${all.reduce((n, c) => n + c.posts, 0)} posts requested`, '', 'green')}
-        ${stat('Candidates sent', all.reduce((n, c) => n + sentOf(c), 0), 'To employers')}
-        ${stat('Sent to PAPD', by('Sent to PAPD'), '', '#/basket?f=papd')}
-        ${stat('Closed', by('Closed'), '', '#/basket?f=closed')}</div>`;
+        ${stat('Candidates sent', all.reduce((n, c) => n + sentOf(c), 0), 'To employers', '', 'blue')}
+        ${stat('Sent to PAPD', by('Sent to PAPD'), '', '#/basket?f=papd', 'neutral')}
+        ${stat('Closed', by('Closed'), '', '#/basket?f=closed', 'neutral')}</div>`;
   }
 
   // ----- Dashboard charts (Report Card V2.5): donuts, SLA risk, priority list, funnel, posts filled and module charts -----
@@ -1329,7 +1418,7 @@
         <select class="select" id="f-month" data-change="report-month">${months.map(([v, l]) => `<option value="${v}"${ui.reportMonth === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
         <button type="button" class="square-btn" data-act="download-report" aria-label="Download report as CSV">${icon('download', 20)}</button></div></div>
       <div class="stats">
-        ${stat('Received', inMonth.length)}${stat('Letters issued', issued.length)}
+        ${stat('Received', inMonth.length)}${stat('Letters issued', issued.length, '', '', 'blue')}
         ${stat('Approved', approved.length, `${approved.reduce((s, p) => s + p.letter.approved, 0)} posts approved`)}${stat('Rejected', issued.length - approved.length)}
         ${stat('Exempt', inMonth.filter((p) => p.exempt).length)}${stat('Open, past target', db.papd.filter(pastTarget).length, '', '', db.papd.some(pastTarget) ? 'red' : '')}
       </div>
@@ -1508,7 +1597,7 @@
     const list = all.filter((x) => (ui.nzFilter === 'all' || x.status === ui.nzFilter) && matches(q, x.id, x.title, x.unit, x.subcategory, x.reporter.name)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const fresh = all.filter((x) => x.status === 'Submitted').length; const done = all.filter((x) => x.status === 'Resolved').length;
     const body = `<p class="sub">Naziran ES: report a problem with an employer, a jobseeker or the system, with evidence. ${role() === 'sup' ? 'You see the reports raised in Selangor.' : 'You see the reports you raised.'}</p>
-      <div class="stats">${stat('All reports', all.length)}${stat('New', fresh, 'Waiting for review')}${stat('Being acted on', all.length - fresh - done, 'Under review or in action')}${stat('Resolved', done, '', '', 'green')}</div>
+      <div class="stats">${stat('All reports', all.length, '', '', 'blue', 'description')}${stat('New', fresh, 'Waiting for review', '', 'amber', 'add_circle')}${stat('Being acted on', all.length - fresh - done, 'Under review or in action', '', 'neutral', 'autorenew')}${stat('Resolved', done, '', '', 'green', 'task_alt')}</div>
       <div class="search"><label class="search__box">${icon('search', 18)}<span class="sr-only">Search</span><input id="f-nz-search" type="search" data-input="nzQuery" value="${esc(ui.nzQuery)}" placeholder="Ticket, title or officer" autocomplete="off"></label></div>
       <div class="filters" role="group" aria-label="Filter by status">${[['all', 'All', all.length], ...NZ.STATUSES.map((s) => [s, s, all.filter((x) => x.status === s).length])].map(([k, l, c]) => `<button type="button" class="filter" data-act="nz-filter" data-f="${esc(k)}" aria-pressed="${ui.nzFilter === k}">${esc(l)} · ${c}</button>`).join('')}</div>
       <div class="list">${list.map((x) => `<a class="case-card" href="#/nz/${encodeURIComponent(x.id)}"><span class="case-card__top"><span class="case-card__ref">${esc(x.id)}</span>${pill(x.status, NZ_TONE[x.status])}</span>
@@ -1627,7 +1716,7 @@
     const showRk = rkAccess() !== 'none';
     const body = `<p class="sub">Case completion, candidates sent and the RE / RS split for ${esc(access().scope)}.</p>
       <div class="stats">
-        ${stat('Cases', cases.length, '', '#/basket')}${stat('Candidates sent', cases.reduce((n, c) => n + sentOf(c), 0), 'To employers')}
+        ${stat('Cases', cases.length, '', '#/basket')}${stat('Candidates sent', cases.reduce((n, c) => n + sentOf(c), 0), 'To employers', '', 'neutral')}
         ${stat('Posts filled locally', cases.reduce((n, c) => n + filledOf(c), 0), `of ${cases.reduce((n, c) => n + c.posts, 0)} requested`, '', 'green')}
         ${stat('Closed', closed.length, `${cases.length ? Math.round((closed.length / cases.length) * 100) : 0}% of cases`, '#/basket?f=closed', 'green')}
         ${stat('Past SLA', late.length, 'Open cases over their SLA', '#/basket?f=sla', 'red')}</div>

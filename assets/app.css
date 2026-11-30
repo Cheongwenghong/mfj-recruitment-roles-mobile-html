@@ -321,9 +321,10 @@ svg { flex: none; }
 
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .stat {
+  position: relative;
   display: grid;
   align-content: start;
-  gap: 2px;
+  gap: 3px;
   padding: 12px 13px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -331,12 +332,38 @@ svg { flex: none; }
   text-align: start;
   text-decoration: none;
   color: inherit;
-  min-block-size: 86px;
+  min-block-size: 92px;
 }
-a.stat:hover, button.stat:hover { border-color: var(--line-strong); }
-.stat__label { font-size: 12px; color: var(--text); display: flex; align-items: center; gap: 6px; }
-.stat__value { font-size: 24px; font-weight: 700; color: var(--navy); line-height: 1.2; }
+a.stat:hover, button.stat:hover { border-color: var(--blue); box-shadow: 0 3px 10px rgb(31 75 216 / 0.08); }
+.stat__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--navy);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 30px;
+  padding-inline-end: 38px;
+}
+.stat__value { font-size: 24px; font-weight: 700; color: var(--navy); line-height: 1.15; }
 .stat__hint { font-size: 11px; color: var(--muted); }
+.stat__icon {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-end: 10px;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: #e0f4f1;
+  color: #0f766e;
+}
+.stat__icon svg { inline-size: 18px; block-size: 18px; fill: currentColor; }
+.stat--blue .stat__icon { background: var(--blue-soft); color: var(--blue); }
+.stat--amber .stat__icon { background: var(--amber-soft); color: var(--amber-ink); }
+.stat--red .stat__icon { background: var(--red-soft); color: var(--red-ink); }
+.stat--green .stat__icon { background: var(--green-soft); color: var(--green); }
 .stat--red .stat__value { color: var(--red-ink); }
 
 .card {
