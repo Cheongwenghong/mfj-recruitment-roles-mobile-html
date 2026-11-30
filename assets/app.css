@@ -621,3 +621,47 @@ a.stat:hover, button.stat:hover { border-color: var(--line-strong); }
 .flow span { padding: 3px 9px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); font-weight: 600; }
 .flow i { font-style: normal; color: var(--muted); }
 .link-text { font-size: 12px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; user-select: all; }
+
+/* ---------- Report Card V2.5 charts and case features (ported from the web demo) ---------- */
+.risk-sums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; }
+.risk-sums__item { padding: 7px 8px; border-radius: 8px; background: var(--grey-soft); border-block-start: 3px solid var(--line-strong); }
+.risk-sums__item dt { font-size: 10.5px; color: var(--muted); line-height: 1.25; }
+.risk-sums__item dd { margin: 2px 0 0; font-size: 17px; font-weight: 700; color: var(--navy); }
+.risk-sums__item--over { border-color: var(--red); }
+.risk-sums__item--over dd { color: var(--red-ink); }
+.risk-sums__item--soon { border-color: #e7a21a; }
+.risk-sums__item--next { border-color: #6f93e8; }
+.risk-sums__item--ok { border-color: var(--green); }
+.stack-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.stack-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: baseline; }
+.stack-rows__name { font-size: 12.5px; color: var(--navy); font-weight: 500; overflow-wrap: anywhere; }
+.stack-rows__total { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.stack-rows__track { grid-column: 1 / -1; display: block; }
+.stack-rows__bar { display: flex; gap: 2px; min-inline-size: 28px; }
+.seg { display: grid; place-items: center; min-inline-size: 22px; block-size: 22px; padding: 0 4px; border: 0; border-radius: 5px; font: inherit; font-size: 11px; font-weight: 700; color: #fff; }
+button.seg { cursor: pointer; }
+button.seg:hover { filter: brightness(1.08); }
+button.seg[aria-pressed='true'] { outline: 2px solid var(--navy); outline-offset: 1px; }
+.seg--over { background: var(--red); }
+.seg--soon { background: #e7a21a; color: #3b2a00; }
+.seg--next { background: #6f93e8; }
+.seg--ok { background: var(--green); }
+.seg--filled { background: var(--green); }
+.seg--open { background: #8c96a8; }
+.stack-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); }
+.stack-legend li { display: inline-flex; align-items: center; gap: 5px; }
+.stack-legend i { inline-size: 10px; block-size: 10px; border-radius: 3px; }
+.month-bars { display: block; inline-size: 100%; block-size: auto; }
+.month-bars__label { font-size: 10px; fill: var(--muted); }
+.numbers summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--blue); }
+.numbers__wrap { overflow-x: auto; margin-block-start: 8px; }
+.numbers table { border-collapse: collapse; inline-size: 100%; font-size: 12px; }
+.numbers th, .numbers td { padding: 5px 6px; border-block-end: 1px solid var(--line); text-align: end; white-space: nowrap; }
+.numbers th:first-child { text-align: start; font-weight: 500; color: var(--navy); }
+.numbers thead th { color: var(--muted); font-weight: 600; }
+.fits { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.fits li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 11.5px; }
+.fits__yes { background: var(--green-soft); color: var(--green); }
+.fits__no { background: var(--red-soft); color: var(--red-ink); }
+.note-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.note-list li { display: grid; gap: 2px; padding: 9px 11px; border-radius: 10px; background: var(--page); font-size: 12.5px; color: var(--navy); }

@@ -118,7 +118,50 @@
   }
   const caseById = (id) => db.cases.find((c) => c.id === id);
   const canOpenCase = (c) => !!c && recCases().includes(c);
-  const isHandling = (c) => role() === 'ro' && c.officer === session.user;
+  // The handling officer, or a supervisor: supervisors can do what RE and RS officers can on any case in their scope.
+  const isHandling = (c) => (role() === 'ro' && c.officer === session.user) || (role() === 'sup' && canOpenCase(c));
+
+  // ----- Job order details (Report Card V2.5). Cases made before these fields existed get fixed demo values. -----
+  const lastDigits = (c) => Number(c.id.slice(-4)) || 0;
+  const jobOrderSource = (c) => c.jobOrderSource || (c.category === 'PAPD' ? 'PAPD' : c.category === 'MyStep' ? 'MYSTEP' : c.category === 'Protégé' ? 'Protégé'
+    : ['LinkedIn', 'IPE / PCE', 'External source', 'Zero vacancy'][lastDigits(c) % 4]);
+  const assistCode = (c) => `AST-${c.assignedAt.slice(2, 4)}-${String(lastDigits(c)).padStart(4, '0')}`;
+  const CATEGORIES = ['PAPD', 'MyStep', 'Protégé', 'Normal'];
+  const HIRING_TYPES = ['Expatriate', 'Foreign worker', 'None'];
+  const JOB_STATES = ['Selangor', 'Kuala Lumpur', 'Negeri Sembilan', 'Perak', 'Johor', 'Pulau Pinang', 'Sabah', 'Sarawak'];
+  const msicOf = (employer) => db.cases.find((c) => c.employer === employer)?.msic || '—';
+
+  // ----- Profile referral ("Profil & Penyaluran"): resumes sent to a job order, their result and proof of placement -----
+  /** Records made before the referral result existed take it from the interview result. */
+  const referralOutcome = (x) => x.referralStatus ?? (x.result === 'Hired' ? 'Successful' : x.result === 'Rejected' ? 'Unsuccessful' : 'In process');
+  const personOf = (x) => db.jobseekerRecords.find((j) => j.id === x.jobseekerId || j.name === x.name);
+  /** Experience, expected salary and a short profile: the jobseeker record first, otherwise fixed made-up values that suit the job order. */
+  function candidateProfile(c, x) {
+    const seed = [...(x.id + x.name)].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 9973, 7);
+    const mostly = (k) => (seed >> k) % 4 !== 0; // about three in four meet each requirement
+    const needed = c.group === 'RS' ? 3 : 1;
+    const years = Math.max(1, mostly(1) || needed <= 1 ? needed + (seed % 3) : needed - 1);
+    const made = {
+      experience: `${years} ${years === 1 ? 'year' : 'years'}`,
+      salary: Math.round((c.salary * (mostly(5) ? [0.86, 0.92, 0.97][seed % 3] : 1.08)) / 100) * 100,
+      summary: mostly(3) ? `Previous work as ${c.title.toLowerCase()}.` : 'Previous work in a different line of duties.',
+    };
+    const j = personOf(x);
+    return j ? { experience: j.experience || made.experience, salary: j.salary, summary: j.summary || made.summary } : made;
+  }
+  const EDUCATION_RANK = { SPM: 1, Certificate: 2, STPM: 2, Diploma: 3, Degree: 4, "Bachelor's degree": 4, Master: 5, "Master's degree": 5, PhD: 6 };
+  const FITS = ['Qualification', 'Experience', 'Occupation', 'Salary'];
+  /** Each check compares the candidate's details with the job order, in the order of FITS. */
+  function eligibilityFits(c, x) {
+    const p = candidateProfile(c, x);
+    const words = c.title.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
+    return [
+      (EDUCATION_RANK[x.education] ?? 0) >= EDUCATION_RANK[c.group === 'RS' ? 'Degree' : 'Diploma'],
+      parseInt(p.experience, 10) >= (c.group === 'RS' ? 3 : 1),
+      words.some((w) => p.summary.toLowerCase().includes(w)),
+      p.salary <= c.salary,
+    ];
+  }
 
   const STATUS_TONE = {
     New: 'blue', 'In progress': '', 'Waiting for interview result': 'amber', 'Waiting for HOR / BAT': 'amber', 'Waiting for endorsement': 'amber',
@@ -152,9 +195,11 @@
   const unread = () => (db.settings.notifications ? myAlerts().filter((a) => !a.read).length : 0);
 
   // ---------- Layout ----------
+  /** Cases past SLA in the user's scope: the Report Card's system reminders ("Peringatan Sistem"). */
+  const reminders = () => (session.dept === 'recruitment' ? recCases().filter(pastSla) : []);
   function bell() {
-    const n = unread();
-    return `<a class="icon-btn" href="#/alerts" aria-label="Alerts${n ? `, ${n} unread` : ''}">${icon('bell', 22)}${n ? '<span class="icon-btn__dot"></span>' : ''}</a>`;
+    const n = unread(); const late = reminders().length;
+    return `<a class="icon-btn" href="#/alerts" aria-label="Alerts${n ? `, ${n} unread` : ''}${late ? `, ${plural(late, 'case')} past SLA` : ''}">${icon('bell', 22)}${n || late ? '<span class="icon-btn__dot"></span>' : ''}</a>`;
   }
   const topTitle = (title) => `<header class="topbar"><h1 class="topbar__title" tabindex="-1">${esc(title)}</h1>${bell()}</header>`;
   const topBack = (title, href) => `<header class="topbar topbar--back"><a class="icon-btn" href="${esc(href)}" aria-label="Back">${icon('back', 22)}</a><h1 class="topbar__title" tabindex="-1">${esc(title)}</h1></header>`;
@@ -294,7 +339,7 @@
   const sentOf = (c) => (c.candidates || []).filter((x) => x.sentAt).length;
   const STATUS_ROW = [['New', 'new'], ['In progress', 'progress'], ['Waiting for interview result', 'interview'], ['Waiting for endorsement', 'endorsement'], ['Sent to PAPD', 'papd'], ['Closed', 'closed']];
 
-  function donut(slices, total, label) {
+  function donut(slices, total, label, unit = 'cases') {
     const sum = slices.reduce((n, x) => n + x.value, 0) || 1;
     const R = 34; const C = 2 * Math.PI * R; let start = 0;
     const arcs = slices.filter((x) => x.value).map((x) => {
@@ -304,7 +349,7 @@
     }).join('');
     return `<div class="donut-row"><svg viewBox="0 0 90 90" class="donut" role="img" aria-label="${esc(`${label}: ${slices.map((x) => `${x.label} ${x.value}`).join(', ')}`)}">
       <circle cx="45" cy="45" r="${R}" fill="none" stroke="var(--grey-soft)" stroke-width="13"/>${arcs}
-      <text x="45" y="47" text-anchor="middle" class="donut__total">${total}</text><text x="45" y="60" text-anchor="middle" class="donut__label">cases</text></svg>
+      <text x="45" y="47" text-anchor="middle" class="donut__total">${total}</text><text x="45" y="60" text-anchor="middle" class="donut__label">${esc(unit)}</text></svg>
       <ul class="legend">${slices.map((x) => `<li><a href="${esc(x.href)}"><i style="background:${x.color}"></i><span>${esc(x.label)}</span><b>${x.value}</b></a></li>`).join('')}</ul></div>`;
   }
   /** Horizontal bars on one scale, with the value written beside each bar. */
@@ -333,26 +378,135 @@
         ${stat('Posts filled locally', all.reduce((n, c) => n + filledOf(c), 0), `of ${all.reduce((n, c) => n + c.posts, 0)} posts requested`, '', 'green')}
         ${stat('Candidates sent', all.reduce((n, c) => n + sentOf(c), 0), 'To employers')}
         ${stat('Sent to PAPD', by('Sent to PAPD'), '', '#/basket?f=papd')}
-        ${stat('Closed', by('Closed'), '', '#/basket?f=closed')}</div>
-      <section class="card"><h2 class="card__title">Cases by SLA position</h2>
-        ${donut([
-          { label: 'Open – past SLA', value: late.length, color: 'var(--red)', href: '#/basket?f=sla' },
-          { label: 'Open – within SLA', value: running.length - late.length, color: 'var(--blue)', href: '#/basket?f=within' },
-          { label: 'Closed or with PAPD', value: all.length - running.length, color: '#8c96a8', href: '#/basket?f=closed' },
-        ], all.length, 'Cases by SLA position')}</section>`;
+        ${stat('Closed', by('Closed'), '', '#/basket?f=closed')}</div>`;
+  }
+
+  // ----- Dashboard charts (Report Card V2.5): donuts, SLA risk, priority list, funnel, posts filled and module charts -----
+  const RISK_BANDS = [['over', 'Overdue', 'Overdue'], ['soon', '0–3 days left', 'Due in 0–3 days'], ['next', '4–7 days left', 'Due in 4–7 days'], ['ok', '8+ days left', '8+ days left']];
+  const bandOf = (left) => (left < 0 ? 0 : left <= 3 ? 1 : left <= 7 ? 2 : 3);
+  const GREY = '#8c96a8'; const TEAL = '#0f8a8a'; const GOLD = '#c98a0b'; const PURPLE = '#6b4fb3';
+  const NEXT_ACTION = { New: 'Contact the employer', 'In progress': 'Send candidate resumes', 'Waiting for interview result': 'Get the interview result',
+    'Waiting for HOR / BAT': 'Wait for the HOR / BAT form', 'Waiting for endorsement': 'Review and endorse HOR / BAT', 'Returned to employer': 'Wait for the corrected form' };
+  const pct = (n, of) => (of ? Math.round((n / of) * 100) : 0);
+
+  /** The numbers behind a chart, for screen readers and anyone who wants exact values. */
+  const numbers = (heads, rows) => `<details class="numbers"><summary>View the numbers</summary><div class="numbers__wrap"><table><thead><tr>${heads.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${r.map((v, i) => (i ? `<td>${esc(v)}</td>` : `<th scope="row">${esc(v)}</th>`)).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+
+  /** Horizontal stacked bars: one row each, split into coloured parts. Parts with data-act can be selected. */
+  function stackRows(rows, { legend, tones, act }) {
+    const longest = Math.max(1, ...rows.map((r) => r.counts.reduce((n, v) => n + v, 0)));
+    return `<ul class="stack-rows">${rows.map((r) => {
+      const total = r.counts.reduce((n, v) => n + v, 0);
+      const segs = r.counts.map((v, i) => {
+        if (!v) return '';
+        const lbl = `${r.name}, ${legend[i]}: ${v}`;
+        if (!act) return `<span class="seg seg--${tones[i]}" style="flex-grow:${v}" title="${esc(lbl)}">${v}</span>`;
+        const on = ui.risk?.key === r.key && ui.risk.band === i;
+        return `<button type="button" class="seg seg--${tones[i]}" style="flex-grow:${v}" data-act="${act}" data-k="${esc(r.key)}" data-b="${i}" aria-pressed="${on}" aria-label="${esc(lbl)} open cases">${v}</button>`;
+      }).join('');
+      return `<li><span class="stack-rows__name">${esc(r.name)}</span><span class="stack-rows__total">${esc(r.total ?? plural(total, 'case'))}</span>
+        <span class="stack-rows__track"><span class="stack-rows__bar" style="inline-size:${(total / longest) * 100}%">${segs}</span></span></li>`;
+    }).join('')}</ul><ul class="stack-legend">${legend.map((l, i) => `<li><i class="seg--${tones[i]}"></i>${esc(l)}</li>`).join('')}</ul>`;
+  }
+
+  /** Grouped vertical bars: one group per month, one bar per series. */
+  function monthBars(months, series) {
+    const top = Math.max(1, ...series.flatMap((s) => s.data));
+    const W = 300; const H = 150; const base = 128; const gw = W / months.length; const bw = Math.min(14, (gw - 16) / series.length);
+    const bars = months.map((m, mi) => series.map((s, si) => {
+      const h = (s.data[mi] / top) * (base - 14); const x = mi * gw + (gw - bw * series.length) / 2 + si * bw;
+      return `<rect x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${s.color}"><title>${esc(`${m.label} · ${s.name}: ${s.data[mi]}`)}</title></rect>`;
+    }).join('') + `<text x="${(mi * gw + gw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="month-bars__label">${esc(m.label)}</text>`).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" class="month-bars" role="img" aria-label="${esc(`Monthly activity: ${series.map((s) => `${s.name} ${s.data.join(', ')}`).join('; ')}`)}">
+      <line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"/>${bars}</svg>
+      <ul class="stack-legend">${series.map((s) => `<li><i style="background:${s.color}"></i>${esc(s.name)}</li>`).join('')}</ul>`;
+  }
+
+  function insights(cases, byOfficer) {
+    const open = cases.filter(slaRunning).map((c) => { const left = slaOf(c) - c.ageing; return { c, left, band: bandOf(left), key: byOfficer ? c.officer : c.category }; });
+    const late = open.filter((x) => x.left < 0);
+    const count = (k, b) => open.filter((x) => x.key === k && x.band === b).length;
+    const totalOf = (k) => open.filter((x) => x.key === k).length;
+    const keys = byOfficer ? [...new Set(open.map((x) => x.key))] : CATEGORIES.filter((k) => open.some((x) => x.key === k));
+    keys.sort((a, b) => count(b, 0) - count(a, 0) || totalOf(b) - totalOf(a)); // most overdue first, then the busiest
+    const rowName = (k) => (byOfficer ? officer(k).name : k);
+    if (ui.risk && !keys.includes(ui.risk.key)) ui.risk = null;
+    const cell = ui.risk;
+    const urgent = open.filter((x) => (cell ? x.key === cell.key && x.band === cell.band : x.band <= 1)).sort((a, b) => a.left - b.left);
+
+    // Donuts
+    const closed = cases.filter((c) => !isOpen(c)); const closedLate = closed.filter((c) => c.ageing > slaOf(c)).length;
+    const donutCard = (title, note, slices, unit) => `<section class="card"><h2 class="card__title">${title}</h2><p class="sub">${note}</p>${donut(slices, slices.reduce((n, x) => n + x.value, 0), title, unit)}</section>`;
+
+    // Candidate funnel and posts filled
+    const ids = new Set(cases.map((c) => c.id));
+    const sent = cases.flatMap((c) => c.candidates.filter((x) => x.sentAt).map((x) => ({ c, x })));
+    const atInterview = sent.filter(({ x }) => x.interview || referralOutcome(x) === 'Successful');
+    const hired = atInterview.filter(({ x }) => referralOutcome(x) === 'Successful');
+    const proven = hired.filter(({ x }) => x.placementProof);
+    const stages = [['Resumes sent', sent.length], ['Interviewed', atInterview.length], ['Hired', hired.length], ['Placement proof', proven.length]];
+    if (!proven.length) stages.pop(); // the proof stage is drawn once a proof is attached, so the funnel does not end on an empty bar
+    const posts = CATEGORIES.map((k) => { const rows = cases.filter((c) => c.category === k); const asked = rows.reduce((n, c) => n + c.posts, 0); return { k, asked, filled: rows.reduce((n, c) => n + Math.min(filledOf(c), c.posts), 0) }; }).filter((x) => x.asked);
+
+    // Other modules, each limited to what the signed-in user may see
+    const who = role() === 'sup' && ui.supOfficer !== 'all' ? ui.supOfficer : '';
+    const refs = rkAccess() === 'none' ? null : rkVisible().filter((x) => !who || x.officer === who);
+    const reports = nzVisible().filter((x) => !who || x.raisedBy === who);
+    const papd = db.papd.filter((p) => ids.has(p.rc));
+    const months = [2, 1, 0].map((back) => { const t = new Date(`${D.TODAY}T12:00`); t.setDate(1); t.setMonth(t.getMonth() - back); return { key: `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`, label: `${MONTHS[t.getMonth()]} ${t.getFullYear()}` }; });
+    const perMonth = (dates) => months.map((m) => dates.filter((x) => x?.startsWith(m.key)).length);
+    const activity = [
+      { name: 'Cases received', color: 'var(--blue)', data: perMonth(cases.map((c) => c.received)) },
+      { name: 'Resumes sent', color: 'var(--orange)', data: perMonth(sent.map(({ x }) => x.sentAt)) },
+      { name: 'Interviews', color: TEAL, data: perMonth(cases.flatMap((c) => c.interviews.map((i) => i.at))) },
+      ...(refs ? [{ name: 'Special referral CVs', color: GOLD, data: perMonth(rkInts(refs).map((i) => i.cvDate)) }] : []),
+      { name: 'Inspection reports', color: PURPLE, data: perMonth(reports.map((r) => r.createdAt)) },
+    ];
+    const statusCard = (title, note, rows, href) => `<section class="card"><h2 class="card__title">${title}</h2><p class="sub">${note}</p>${bars(rows.map(([label, value]) => ({ label, value, href })))}
+      ${numbers(['Status', 'Count'], rows)}${href ? `<a class="link-btn" href="${href}">Open ${esc(title)}</a>` : ''}</section>`;
+
+    return `${donutCard('Cases by SLA position', 'Every case in your scope. Choose a row to open the cases.', [
+        { label: 'Open – past SLA', value: late.length, color: 'var(--red)', href: '#/basket?f=sla' },
+        { label: 'Open – within SLA', value: open.length - late.length, color: 'var(--blue)', href: '#/basket?f=within' },
+        { label: 'Closed or with PAPD', value: cases.length - open.length, color: GREY, href: '#/basket?f=closed' },
+      ], 'cases')}
+      ${donutCard('Closed cases against SLA', 'Whether each closed case finished within the SLA of its category.', [
+        { label: 'Closed within SLA', value: closed.length - closedLate, color: 'var(--green)', href: '#/basket?f=closed' },
+        { label: 'Closed over SLA', value: closedLate, color: 'var(--red)', href: '#/basket?f=closed' },
+      ], 'closed')}
+      <section class="card"><h2 class="card__title">SLA Risk by ${byOfficer ? 'Officer' : 'Category'}</h2><p class="sub">Open cases by SLA working days left. Choose a part of a bar to list its cases below.</p>
+        <dl class="risk-sums">${RISK_BANDS.map(([k, , short], i) => `<div class="risk-sums__item risk-sums__item--${k}"><dt>${short}</dt><dd>${open.filter((x) => x.band === i).length}</dd></div>`).join('')}</dl>
+        ${keys.length ? stackRows(keys.map((k) => ({ key: k, name: rowName(k), counts: RISK_BANDS.map((_, b) => count(k, b)) })), { legend: RISK_BANDS.map((b) => b[1]), tones: RISK_BANDS.map((b) => b[0]), act: 'risk' }) : empty('No open cases.')}
+        ${numbers([byOfficer ? 'Officer' : 'Category', ...RISK_BANDS.map((b) => b[1])], keys.map((k) => [rowName(k), ...RISK_BANDS.map((_, b) => count(k, b))]))}</section>
+      <section class="card"><div class="card__head"><h2 class="card__title">Priority List</h2>${cell ? '<button type="button" class="link-btn" data-act="risk-clear">Show overdue and due soon</button>' : ''}</div>
+        <p class="sub" role="status">${esc(cell ? `${rowName(cell.key)} · ${RISK_BANDS[cell.band][1]}` : 'Overdue cases and cases due within 3 working days, most urgent first.')} (${urgent.length})</p>
+        <div class="list">${(ui.riskAll ? urgent : urgent.slice(0, 8)).map(({ c, left }) => `<a class="case-card" href="#/case/${encodeURIComponent(c.id)}">
+          <span class="case-card__top"><span class="case-card__ref">${esc(c.id)}</span>${pill(left < 0 ? `${plural(-left, 'day')} overdue` : `${plural(left, 'day')} left`, left < 0 ? 'red' : left <= 3 ? 'amber' : 'green')}</span>
+          <p class="case-card__title">${esc(c.title)}</p><p class="case-card__meta">${esc(c.employer)}${byOfficer ? ` · ${esc(officer(c.officer).name)}` : ''}</p>
+          <p class="case-card__meta">Next: ${esc(NEXT_ACTION[c.status] || 'Review the case')} · ${plural(Math.max(0, c.posts - filledOf(c)), 'post')} still open</p></a>`).join('') || empty('No open case is overdue or due soon.')}</div>
+        ${urgent.length > 8 ? `<button type="button" class="link-btn" data-act="risk-all">${ui.riskAll ? 'Show the 8 most urgent' : `Show all ${urgent.length}`}</button>` : ''}</section>
+      <section class="card"><h2 class="card__title">Candidate Funnel</h2><p class="sub">From resume sent to hire, then proof of placement once it is attached. The percentage is the share carried over from the stage above.</p>
+        ${bars(stages.map(([label, value], i) => ({ label, value, text: i ? `${value} · ${pct(value, stages[i - 1][1])}%` : value })))}${numbers(['Stage', 'Candidates'], stages)}</section>
+      <section class="card"><h2 class="card__title">Posts Filled by Category</h2><p class="sub">Posts requested by employers, split into filled locally and still open.</p>
+        ${posts.length ? stackRows(posts.map((x) => ({ key: x.k, name: x.k, total: `${pct(x.filled, x.asked)}% filled`, counts: [x.filled, x.asked - x.filled] })), { legend: ['Filled locally', 'Still open'], tones: ['filled', 'open'] }) : empty('No posts requested.')}
+        ${numbers(['Category', 'Filled locally', 'Requested'], posts.map((x) => [x.k, x.filled, x.asked]))}</section>
+      <h2 class="h2">Across Your Modules</h2>
+      <section class="card"><h2 class="card__title">Monthly Activity</h2><p class="sub">Records dated in each of the last three months, across your modules.</p>
+        ${monthBars(months, activity)}${numbers(['Month', ...activity.map((a) => a.name)], months.map((m, i) => [m.label, ...activity.map((a) => a.data[i])]))}</section>
+      ${donutCard('Jobseeker Management', 'Jobseeker records by category. All records in the module.', JS_TYPES.map(([k, , label], i) => ({ label, value: db.jobseekerRecords.filter((x) => x.type === k).length, color: ['var(--blue)', TEAL, 'var(--orange)'][i], href: '#/jobseekers' })), 'people')}
+      ${refs ? statusCard('Special Referrals', 'Referrals in your scope by status.', RK.STATUSES.map((s) => [s, refs.filter((x) => x.status === s).length]), '#/referrals') : ''}
+      ${statusCard('ES Inspection', 'Inspection reports you can see, by status.', NZ.STATUSES.map((s) => [s, reports.filter((x) => x.status === s).length]), '#/nz')}
+      ${statusCard('PAPD Progress', 'Your cases that were sent to PAPD, by stage.', [['To recommend', 'To recommend'], ['To certify', 'To certify'], ['Letter issued', 'Letter issued'], ['Exempt', 'Exempt']].map(([l, s]) => [l, papd.filter((p) => p.stage === s).length]))}`;
   }
 
   function homeOfficer() {
     const mine = recCases();
     const late = mine.filter(pastSla);
-    const running = mine.filter(slaRunning).sort((a, b) => b.ageing / slaOf(b) - a.ageing / slaOf(a));
     const body = `${chips(access().chips)}
       ${late.length ? notice('red', 'sla', `<strong>${plural(late.length, 'case is', 'cases are')} past their SLA</strong><br>SLA: PAPD 30 · MyStep 20 · Protégé 20 · Normal 15 working days.`) : notice('green', 'ok', 'All your open cases are within their SLA.')}
       ${recDashboard(mine)}
-      <section class="card"><h2 class="card__title">Ageing against SLA</h2><p class="sub">Working days each open case has aged. Red is past SLA.</p>
-        ${bars(running.map((c) => ({ label: c.title, sub: `${c.id} · ${c.category}`, value: Math.min(c.ageing, slaOf(c) * 2), tone: pastSla(c) ? 'red' : dueSoon(c) ? 'amber' : 'green', text: `${c.ageing} / ${slaOf(c)}`, href: `#/case/${encodeURIComponent(c.id)}` })))}</section>
-      <div class="row row--between"><h2 class="h2">Past SLA – needs attention</h2><a class="link-btn" href="#/basket?f=sla">See all</a></div>
-      <div class="list">${late.map((c) => caseCard(c)).join('') || empty('No cases are past their SLA.')}</div>
+      ${insights(mine, false)}
       ${moreMenu()}`;
     return layout({ top: topHello(), body, nav: 'home' });
   }
@@ -363,6 +517,7 @@
       ${item('#/referrals', 'people', 'Special Referrals')}
       ${item('#/recreports', 'chart', 'Reports')}
       ${item('#/nz', 'shield', 'ES Inspection')}
+      ${item('#/allocation', 'shuffle', 'Case Allocation')}
       ${role() === 'sup' ? item('#/closures', 'target', 'Closures and Targets (SKT)') : ''}</div>`;
   }
 
@@ -372,16 +527,12 @@
     const scope = recCases().filter((c) => ui.supOfficer === 'all' || c.officer === ui.supOfficer);
     const options = [['all', 'All officers'], ...supOfficers().map((k) => [k, officer(k).name])];
     const late = scope.filter(pastSla);
-    const work = supOfficers().map((k) => {
-      const o = officer(k); const theirs = recCases().filter((c) => isOpen(c) && c.officer === k); const over = theirs.filter(pastSla).length;
-      return { label: o.name, sub: `${o.group} · ${o.grade}${o.leave ? ' · on leave' : ''}`, value: theirs.length, tone: over ? 'red' : 'blue', text: `${theirs.length} open${over ? ` · ${over} late` : ''}`, href: `#/basket?officer=${k}` };
-    }).sort((a, b) => b.value - a.value);
     const body = `${chips(access().chips)}
       <div class="field"><label class="field__label" for="f-sup-officer">Officer</label>
         <select class="select" id="f-sup-officer" data-change="sup-officer">${options.map(([v, l]) => `<option value="${v}"${ui.supOfficer === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
       ${late.length ? notice('red', 'sla', `<strong>${plural(late.length, 'case is', 'cases are')} past their SLA</strong>`) : ''}
       ${recDashboard(scope)}
-      <section class="card"><h2 class="card__title">Workload by officer</h2><p class="sub">Open cases held by each officer. Red shows officers with cases past SLA.</p>${bars(work)}</section>
+      ${insights(scope, true)}
       ${moreMenu()}`;
     return layout({ top: topHello(), body, nav: 'home' });
   }
@@ -503,7 +654,9 @@
     const body = `${searchBar('Case, vacancy or employer')}${filterBtns(defs)}${officerChip}
       <div class="row row--between"><p class="sub">${plural(list.length, 'case')} · <button type="button" class="link-btn" data-act="basket-csv">Download CSV</button></p><button type="button" class="link-btn" data-act="basket-sort">${ui.sort === 'ageing' ? 'Ageing' : 'Newest'} ${icon('down', 14)}</button></div>
       ${selBar}<div class="list">${rows || empty('No cases match.')}</div>`;
-    const footer = sup ? `<button type="button" class="btn btn--primary" data-act="reassign" ${ui.selected.size ? '' : 'disabled'}>${ui.selected.size ? `Reassign ${plural(ui.selected.size, 'case')}` : 'Select cases to reassign'}</button>` : '';
+    const footer = sup
+      ? `<button type="button" class="btn btn--ghost" data-act="job-order">＋ Add Job Order</button><button type="button" class="btn btn--primary" data-act="reassign" ${ui.selected.size ? '' : 'disabled'}>${ui.selected.size ? `Reassign ${plural(ui.selected.size, 'case')}` : 'Select cases to reassign'}</button>`
+      : '<button type="button" class="btn btn--primary" data-act="job-order">＋ Add Job Order</button>';
     return layout({ top: topTitle('Work Basket'), body, footer, nav: 'basket' });
   }
 
@@ -541,7 +694,13 @@
       <span class="alert__when" style="display:block">${sameDay(d(a.at), now) ? fmtTime(a.at) : `${DAYS[d(a.at).getDay()]}, ${fmtDM(a.at)}`}</span></span>
       ${a.read ? '' : '<span class="alert__dot" aria-label="Unread"></span>'}</a>`;
     const filters = ['All', 'Unread', 'Cases', 'PAPD'].map((k) => `<button type="button" class="filter" data-act="alert-filter" data-f="${k}" aria-pressed="${ui.alertFilter === k}">${k}</button>`).join('');
-    const body = `${db.settings.notifications ? '' : notice('amber', 'bell', 'Notifications are off. Turn them on in your profile to get push alerts.')}
+    const late = reminders();
+    const remind = session.dept !== 'recruitment' ? '' : `<section class="card"><div class="card__head"><h2 class="card__title">System Reminders</h2>${late.length ? pill(plural(late.length, 'case past SLA', 'cases past SLA'), 'red') : pill('None past SLA', 'green')}</div>
+      ${notice('red', 'info', 'Reminders are shown on screen only in this demo. No automatic e-mail is sent.')}
+      ${late.map((c) => `<a class="person" href="#/case/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit"><span class="person__text"><span class="person__name" style="display:block">${esc(c.id)} · ${esc(c.employer)}</span>
+        <span class="person__meta">${esc(c.title)} · ${esc(officer(c.officer).name)} · ${c.ageing} / ${slaOf(c)} working days</span></span>${icon('chev', 18)}</a>`).join('') || empty('No case is past its SLA.')}
+      <p class="field__hint"><b>Proposed escalation:</b> officer and state lead after 3 days with no action; head of unit after 7 days.</p></section>`;
+    const body = `${remind}${db.settings.notifications ? '' : notice('amber', 'bell', 'Notifications are off. Turn them on in your profile to get push alerts.')}
       <div class="row row--between"><div class="filters">${filters}</div></div>
       ${all.some((a) => !a.read) ? '<div class="row" style="justify-content:flex-end"><button type="button" class="link-btn" data-act="read-all">Mark all as read</button></div>' : ''}
       ${today.length ? `<p class="group-label">Today</p><div>${today.map(item).join('')}</div>` : ''}
@@ -579,15 +738,15 @@
       return noAccess(r.parts[1] || 'Case', moved ? 'It was moved to another officer. Your name, actions and dates stay in its case history.' : 'This case is not in your data scope.', '#/basket');
     }
     if (r.parts[2] === 'endorse') return endorseScreen(c);
-    const tab = ['overview', 'candidates', 'interviews', 'horbat'].includes(r.parts[2]) ? r.parts[2] : 'overview';
+    const TABS = [['overview', 'Overview'], ['candidates', 'Candidates'], ['profiles', 'Profile Referral'], ['interviews', 'Interviews'], ['horbat', 'HOR / BAT'], ['closure', 'Closure']];
+    const tab = TABS.some(([k]) => k === r.parts[2]) ? r.parts[2] : 'overview';
     const base = `#/case/${encodeURIComponent(c.id)}`;
-    const tabs = [['overview', 'Overview'], ['candidates', 'Candidates'], ['interviews', 'Interviews'], ['horbat', 'HOR / BAT']]
-      .map(([k, l]) => `<a role="tab" href="${base}/${k}" aria-selected="${k === tab}">${l}</a>`).join('');
+    const tabs = TABS.map(([k, l]) => `<a role="tab" href="${base}/${k}" aria-selected="${k === tab}">${l}</a>`).join('');
     const head = `<div class="case-head"><p class="h1">${esc(c.title)}</p><p class="sub">${esc(c.employer)} · ${esc(c.vac)}</p>
       <div class="chips">${statusPill(c.status)}${pastSla(c) ? pill('Past SLA', 'red') : ''}${c.hiring !== 'None' ? pill(c.hiring === 'Expatriate' ? 'PAPD · HOR' : 'PAPD · BAT', 'blue') : ''}</div>
       <nav class="tabs" role="tablist" aria-label="Case sections">${tabs}</nav></div>`;
-    const ro = role() === 'sup' ? notice('blue', 'info', 'Read only. Actions on this case are for the handling officer, ' + esc(officer(c.officer).name) + '.') : '';
-    const T = { overview: caseOverview, candidates: caseCandidates, interviews: caseInterviews, horbat: caseHorBat }[tab](c);
+    const ro = role() === 'sup' ? notice('blue', 'info', `Handling officer: ${esc(officer(c.officer).name)}. As the supervisor, you can also act on this case.`) : '';
+    const T = { overview: caseOverview, candidates: caseCandidates, profiles: caseProfiles, interviews: caseInterviews, horbat: caseHorBat, closure: caseClosure }[tab](c);
     return layout({ top: topBack(c.id, '#/basket'), body: head + ro + T.body, footer: T.footer || '' });
   };
 
@@ -597,20 +756,83 @@
     const late = c.ageing - sla;
     const contactBy = c.contact ? (c.contact.by === session.user ? 'You' : officer(c.contact.by).name) : '';
     const canAct = isHandling(c) && isOpen(c) && !['Sent to PAPD', 'PAPD result returned'].includes(c.status);
+    const notes = officerNotes(c);
+    const cvs = rkAccess() === 'none' ? null : db.interventions.filter((i) => i.caseId === c.id);
     const body = `
-      <section class="card"><h2 class="card__title">Case details</h2><div class="details">
+      <section class="card"><div class="card__head"><h2 class="card__title">Case details</h2>${isHandling(c) && isOpen(c) ? `<button type="button" class="btn btn--ghost btn--sm" data-act="edit-job-order" data-id="${esc(c.id)}">Edit Job Order</button>` : ''}</div><div class="details">
         ${detail('Category', c.category)}${detail('Hiring type', c.hiring)}${detail('Salary', rm(c.salary))}${detail('Officer group', c.group)}
-        ${detail('Job location', c.state)}${detail('Assignment', c.assignment)}${detail('Date assigned', fmtDT(c.assignedAt))}${detail('Industry (MSIC)', c.msic)}
+        ${detail('Job location', c.state)}${detail('Posts requested', c.posts)}${detail('Assignment', c.assignment)}${detail('Date assigned', fmtDT(c.assignedAt))}${detail('Industry (MSIC)', c.msic)}
+        ${detail('ASSIST code', assistCode(c))}${detail('Job order source', jobOrderSource(c))}${detail('Profiles sent', sentOf(c))}
         ${role() === 'sup' ? detail('Assigned officer', officer(c.officer).name, true) : ''}
-      </div><p class="field__hint">Salary, job location and category are locked after assignment.</p></section>
+      </div><p class="field__hint">Job Order edits are recorded in the case activity log.</p></section>
       <section class="card"><div class="card__head"><h2 class="card__title">Timeline and SLA</h2><span class="${late > 0 && slaRunning(c) ? 'case-card__meta--late' : 'muted'} small" style="font-weight:600">${c.ageing} / ${sla} days</span></div>
         <div class="bar${late > 0 && slaRunning(c) ? ' bar--red' : ''}"><span style="inline-size:${pct}%"></span></div>
         <p class="sub">${!slaRunning(c) ? 'The SLA clock has stopped for this case.' : late > 0 ? `Past SLA by ${plural(late, 'working day')}. Weekends and ${esc(c.state)} public holidays are skipped.` : `${plural(sla - c.ageing, 'working day')} left. Weekends and ${esc(c.state)} public holidays are skipped.`}</p>
         <div class="details">${detail('First profile sent', fmtDate(c.firstSent))}${detail('Final profile sent', fmtDate(c.finalSent))}</div></section>
       ${contactCard(c, contactBy, canAct)}
-      ${c.closed ? `<section class="card"><h2 class="card__title">Case closure</h2><div class="details">${detail('Closing reason', c.closed.reason)}${detail('Closing date', fmtDate(c.closed.date))}${detail('Posts filled locally', `${c.closed.filled} of ${c.posts}`)}</div></section>` : ''}
-      <section class="card"><h2 class="card__title">Activity</h2>${activityList(c.activity)}</section>`;
+      ${cvs ? `<section class="card"><div class="card__head"><h2 class="card__title">Special Referral CVs (${cvs.length})</h2><a class="link-btn" href="#/referrals?tab=interventions">Open Special Referrals</a></div>
+        <p class="sub">CVs sent for this vacancy by RS officers under a special referral. They are counted apart from the candidate list.</p>
+        ${cvs.map((i) => { const x = db.referrals.find((y) => y.id === i.referralId); return `<div class="row row--between"><span><span class="detail__value" style="display:block">${esc(x?.name)}</span><span class="sub">${esc(i.id)} · CV sent ${esc(fmtDate(i.cvDate))}</span></span>${rkPill(i.status)}</div>`; }).join('') || empty('No special referral CVs for this vacancy.')}</section>` : ''}
+      <section class="card"><div class="card__head"><h2 class="card__title">Activity</h2>${isHandling(c) ? `<button type="button" class="btn btn--ghost btn--sm" data-act="case-note" data-id="${esc(c.id)}">＋ Add Note</button>` : ''}</div>${activityList(c.activity)}</section>
+      <section class="card"><h2 class="card__title">Previous Notes</h2>${notes.length ? `<ul class="note-list">${notes.map((n) => `<li><span>${esc(n.text)}</span><span class="sub">${esc(n.kind)} · ${esc(n.by)} · ${esc(fmtDT(n.at))}</span></li>`).join('')}</ul>` : empty('No notes yet.')}
+        <p class="field__hint">Dates are recorded by the system and cannot be edited.</p></section>`;
     return { body };
+  }
+
+  /** Officer notes, call results and closing notes, newest first (the Report Card's "previous notes"). */
+  function officerNotes(c) {
+    return c.activity.flatMap((a) => {
+      const note = /^Case note: ([\s\S]*)$/.exec(a.text);
+      if (note) return [{ ...a, kind: 'Case note', text: note[1] }];
+      if (/^(Recorded employer contact|Contact attempt)/.test(a.text)) return [{ ...a, kind: 'Employer contact' }];
+      if (/^Job Order closed/.test(a.text)) return [{ ...a, kind: 'Closing' }];
+      return [];
+    });
+  }
+
+  // ----- Profile referral: resumes sent to this job order, their result and proof of placement -----
+  const OUTCOME_TONE = { 'In process': 'amber', Successful: 'green', Unsuccessful: 'red' };
+  function caseProfiles(c) {
+    const rows = c.candidates.filter((x) => x.sentAt);
+    const canAct = isHandling(c) && isOpen(c);
+    const n = (s) => rows.filter((x) => referralOutcome(x) === s).length;
+    const card = (x) => {
+      const p = candidateProfile(c, x); const fits = eligibilityFits(c, x); const out = referralOutcome(x);
+      return `<section class="card"><div class="card__head"><p class="cand__name">${esc(x.name)}</p>${pill(out, OUTCOME_TONE[out])}</div>
+        <p class="sub">Sent ${esc(fmtDate(x.sentAt))} · ${esc(personOf(x)?.source ?? x.source)}</p>
+        <div class="details">${detail('Education', x.education)}${detail('Experience', p.experience)}${detail('Expected salary', rm(p.salary))}${detail('Resume', x.file || 'Demo resume')}</div>
+        <div><p class="detail__label">Eligibility</p><ul class="fits">${FITS.map((f, i) => `<li class="${fits[i] ? 'fits__yes' : 'fits__no'}"><span aria-hidden="true">${fits[i] ? '✓' : '✕'}</span>${f} fit<span class="sr-only">: ${fits[i] ? 'met' : 'not met'}</span></li>`).join('')}</ul></div>
+        ${x.referralNote ? `<p class="sub"><b>Referral note:</b> ${esc(x.referralNote)}</p>` : ''}
+        <div class="row row--between"><span class="field__label">Placement proof</span>${x.placementProof ? `<span class="file">${icon('file', 14)}${esc(x.placementProof)}</span>` : pill(out === 'Successful' ? 'Not attached' : 'Not needed yet')}</div>
+        ${canAct ? `<button type="button" class="btn btn--ghost btn--sm btn--block" data-act="referral-result" data-id="${esc(c.id)}" data-cand="${esc(x.id)}">Update Status and Proof</button>` : ''}</section>`;
+    };
+    const body = `<p class="sub">Resumes sent to the employer for this job order: candidate, source, eligibility, status, resume and proof of placement.</p>
+      ${canAct && c.status === 'New' ? notice('amber', 'clock', 'Record the employer contact first. Then you can send resumes for this job order.') : ''}
+      <div class="stats">${stat('Profiles for this job order', rows.length, 'Resumes sent and recorded')}${stat('Successful candidates', n('Successful'), 'With proof of placement, if any', '', 'green')}${stat('In process', n('In process'), 'Waiting for a decision')}</div>
+      <div class="list">${rows.map(card).join('') || `<section class="card">${empty('No resume has been sent yet.')}</section>`}</div>`;
+    const footer = canAct ? `<button type="button" class="btn btn--primary" data-act="send-resume" data-id="${esc(c.id)}"${c.status === 'New' ? ' disabled' : ''}>Send Resume</button>` : '';
+    return { body, footer };
+  }
+
+  // ----- Closure: totals, the PAPD closing rule, the evidence behind the closure, and closing the job order -----
+  function caseClosure(c) {
+    const sent = c.candidates.filter((x) => x.sentAt);
+    const placed = sent.filter((x) => referralOutcome(x) === 'Successful');
+    const proofs = placed.filter((x) => x.placementProof);
+    const papd = c.category === 'PAPD';
+    const canClose = isHandling(c) && isOpen(c);
+    const papdNeedsProfile = papd && !sent.length;
+    const row = (title, sub, right) => `<div class="row row--between" style="align-items:flex-start"><span><span class="detail__value" style="display:block;font-weight:600">${esc(title)}</span><span class="sub">${sub}</span></span>${right}</div>`;
+    const body = `<div class="stats">${stat('Total candidates', sent.length, 'Profiles sent')}${stat('Placements recorded', placed.length, 'Successful candidates', '', 'green')}</div>
+      <section class="card"><h2 class="card__title">System Logic and Evidence</h2>
+        ${row('PAPD job order closing rule', 'Record at least one resume before closing', papd ? pill(sent.length ? 'Met' : 'Not met', sent.length ? 'green' : 'red') : pill('Not a PAPD job order'))}
+        ${row('Closed with or without an offer', c.closed ? `${esc(c.closed.reason)} · ${esc(fmtDate(c.closed.date))} · <a class="link-btn" href="#/case/${encodeURIComponent(c.id)}/overview">Audit log</a>` : 'The final status is set after the decision is recorded', c.closed ? pill('Closed', 'green') : pill('Open'))}
+        ${row('Proof that successful candidates started work', proofs.length ? esc(proofs.map((x) => `${x.name}: ${x.placementProof}`).join(' · ')) : 'Attach it with Update in Profile Referral', pill(placed.length ? `${proofs.length} of ${placed.length} attached` : 'No placement yet', !placed.length ? '' : proofs.length === placed.length ? 'green' : 'amber'))}
+        <p class="field__hint">The demo records the file name of a proof only. No file is sent to a server.</p></section>
+      ${papdNeedsProfile && canClose ? notice('amber', 'info', 'Add at least one candidate profile and send it to the employer before closing this PAPD Job Order.') : ''}
+      <section class="card"><h2 class="card__title">Case Closure</h2><div class="details">${detail('Closing reason', c.closed?.reason ?? 'Open')}${detail('Closing date', c.closed ? fmtDate(c.closed.date) : '—')}${detail('Posts filled locally', `${filledOf(c)} of ${c.posts}`, true)}</div></section>`;
+    const footer = canClose ? `<button type="button" class="btn btn--primary" data-act="close-job-order" data-id="${esc(c.id)}"${papdNeedsProfile ? ' disabled' : ''}>Close Job Order</button>` : '';
+    return { body, footer };
   }
 
   function contactCard(c, contactBy, canAct) {
@@ -677,7 +899,13 @@
       </section>`;
     }).join('');
     const n = proofCount(c);
-    const body = `${cards || `<section class="card">${empty('The employer has not set an interview yet. Employers set interviews in the employer app.')}</section>`}
+    const a = c.interviewAction;
+    // "Tindakan Temu Duga" in Report Card V2.5: the officer's own record of the interview arrangement and attendance.
+    const action = `<section class="card"><div class="card__head"><h2 class="card__title">Interview Action</h2>${can ? `<button type="button" class="btn btn--ghost btn--sm" data-act="interview-action" data-id="${esc(c.id)}">${a ? 'Update Schedule' : 'Record Schedule'}</button>` : ''}</div>
+      <div class="details">${detail('Interview date', a ? fmtDate(a.date) : 'Not set yet')}${detail('Interview type', a?.type ?? 'Not decided yet')}${detail('Candidates called', a?.called ?? 0)}${detail('Interview attendance', a?.attended ?? 0)}
+        ${detail('Job order status', c.status)}${detail('E-mail notification', 'Record only – no e-mail is sent')}</div>
+      <p class="field__hint">In the real system, an interview notification to the employer must be confirmed by the user before it is sent.</p></section>`;
+    const body = `${action}${cards || `<section class="card">${empty('The employer has not set an interview yet. Employers set interviews in the employer app.')}</section>`}
       <section class="card"><h2 class="card__title">Interview evidence</h2><div class="details">${detail('Local candidates with proof', `${n} of ${D.RULES.minProof} needed`)}${detail('Interviews', c.interviews.length)}</div>
       <p class="field__hint">HOR / BAT can be endorsed only after at least ${D.RULES.minProof} local candidates were interviewed with proof.</p></section>`;
     return { body };
@@ -716,7 +944,7 @@
         <div class="details">${detail('Form type', f.type)}${detail('Posts asked', f.postsAsked)}${detail('Submitted', fmtDT(f.submittedAt))}${detail('Handling officer', c.officer === session.user ? 'You' : officer(c.officer).name)}
         ${f.endorsedAt ? detail('Endorsed', `${fmtDT(f.endorsedAt)} · ${f.endorsedBy}`, true) : ''}${f.returnReason ? detail('Return reason', f.returnReason, true) : ''}</div>
         ${f.status === 'Waiting for endorsement' && isHandling(c) ? `<a class="btn btn--primary btn--block" href="#/case/${encodeURIComponent(c.id)}/endorse">Review and endorse</a>` : ''}
-        ${f.status === 'Waiting for endorsement' && !isHandling(c) ? '<p class="field__hint">Only the handling officer can endorse this form.</p>' : ''}
+        ${f.status === 'Waiting for endorsement' && !isHandling(c) ? '<p class="field__hint">Only the handling officer or a supervisor can endorse this form.</p>' : ''}
         ${f.status === 'Returned to employer' ? '<p class="field__hint">Waiting for the employer to correct and resubmit the form in the employer app.</p>' : ''}</section>`;
     } else if (isOpen(c)) {
       body += notice('blue', 'info', c.status === 'Waiting for HOR / BAT' ? 'The form is open to the employer for the unfilled posts only. It is pre-filled with the candidates and interview results.' : 'The form opens to the employer once all the rules above are met.');
@@ -741,7 +969,7 @@
 
   function endorseScreen(c) {
     const f = c.form;
-    if (!f || f.status !== 'Waiting for endorsement' || !isHandling(c)) return noAccess(`Endorse ${f?.ref || ''}`, 'This form is not waiting for your endorsement.', `#/case/${encodeURIComponent(c.id)}/horbat`);
+    if (!f || f.status !== 'Waiting for endorsement' || !isHandling(c)) return noAccess(`Endorse ${f?.ref || ''}`, 'This form is not waiting for endorsement, or only the handling officer or a supervisor can endorse it.', `#/case/${encodeURIComponent(c.id)}/horbat`);
     const ck = ui.checklist[c.id] || (ui.checklist[c.id] = {});
     const n = proofCount(c);
     const q = (key, label) => `<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="field__label" style="margin-block-end:6px">${label}</legend><div class="radios">
@@ -781,6 +1009,35 @@
         <p class="case-card__title">${esc(c.title)}</p><p class="case-card__meta">${esc(officer(c.officer).name)} · ${esc(c.group)}</p>
         <p class="case-card__meta">Closed ${esc(fmtDate(c.closed.date))} · ${c.closed.filled} of ${plural(c.posts, 'post')} filled locally</p></a>`).join('') || empty('No closed cases.')}</div>`;
     return layout({ top: topBack('Closures and Targets', '#/home'), body });
+  };
+
+  // ----- Case allocation ("Agihan Kes", Report Card V2.5): routing rules, a simulation that saves nothing, and officer workload -----
+  const openLoad = (k) => db.cases.filter((c) => c.officer === k && isOpen(c)).length;
+  SCREENS.allocation = () => {
+    if (session.dept !== 'recruitment' || !['ro', 'sup'].includes(role())) return SCREENS.home();
+    const loads = supOfficers().map((k) => ({ k, o: officer(k), n: openLoad(k) })).sort((a, b) => b.n - a.n);
+    const active = loads.filter((x) => !x.o.leave);
+    const average = active.length ? active.reduce((s, x) => s + x.n, 0) / active.length : 0;
+    const heavy = active.filter((x) => average > 0 && x.n >= average * 1.5);
+    const states = [...new Set(Object.values(D.OFFICERS).map((o) => o.state))];
+    const sim = ui.alloc || { salary: '7500', state: 'Selangor', result: '' };
+    const open = recCases().filter((c) => isOpen(c));
+    const body = `<p class="sub">Routing by case category, salary band and round robin, with the workload of each officer.</p>
+      <div class="stats">${stat('RM 5,000 – 9,999', 'RE + RS', 'PAPD job orders go round robin to RE and RS officers')}${stat('RM 10,000 and above', 'RS only', 'PAPD job orders go round robin to RS officers')}
+        ${stat('Workload monitoring', heavy.length, 'Officers at 150% or more of the average open cases', '', heavy.length ? 'red' : 'green')}</div>
+      ${notice('amber', 'info', 'These are the rules in Report Card V2.5. The web’s Recruitment Settings split RE and RS by a salary limit; PERKESO needs to confirm which rule applies.')}
+      <section class="card"><h2 class="card__title">PAPD Routing Simulation</h2><p class="sub">An example result only. Nothing is saved and nothing is sent to ODM or MYFutureJobs.</p>
+        <div class="grid-2">${`<div class="field"><label class="field__label" for="f-sim-salary">Salary offered (RM)</label><input class="input" id="f-sim-salary" type="number" min="0" inputmode="numeric" value="${esc(sim.salary)}" data-input="alloc-salary"></div>`}
+          <div class="field"><label class="field__label" for="f-sim-state">State</label><select class="select" id="f-sim-state" data-change="alloc-state">${states.map((s) => `<option${s === sim.state ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></div></div>
+        <button type="button" class="btn btn--primary btn--block" data-act="alloc-simulate">Simulate Allocation</button>
+        ${sim.result ? notice('green', 'ok', esc(sim.result)) : ''}
+        <p class="field__hint">For other sources, and salaries below RM 5,000, the detailed allocation matrix was not attached to the source material, so no rule is assumed.</p></section>
+      <section class="card"><h2 class="card__title">Workload by Officer</h2>
+        ${heavy.length ? notice('red', 'sla', `Workload imbalance: ${esc(heavy.map((x) => `${x.o.name} (${x.n} open)`).join(', '))} against an average of ${average.toFixed(1)}. Review and reassign if needed.`) : ''}
+        ${bars(loads.map(({ k, o, n }) => ({ label: o.name, sub: `${o.group} · ${o.state}${o.leave ? ' · on leave' : ''}`, value: n, text: `${n} open`, tone: heavy.some((x) => x.k === k) ? 'red' : 'blue', href: role() === 'sup' ? `#/basket?officer=${k}` : '' })))}
+        ${role() === 'sup' ? `<div class="field"><label class="field__label" for="f-alloc-case">Case to reassign</label><select class="select" id="f-alloc-case"><option value="">Select…</option>${open.map((c) => `<option value="${esc(c.id)}">${esc(`${c.id} · ${officer(c.officer).short}`)}</option>`).join('')}</select></div>
+          <button type="button" class="btn btn--ghost btn--block" data-act="alloc-reassign">Reassign</button>` : '<p class="field__hint">Only supervisors can reassign cases.</p>'}</section>`;
+    return layout({ top: topBack('Case Allocation', '#/home'), body, footer: '<a class="btn btn--ghost" href="#/basket">Work Basket</a>' });
   };
 
   // ----- PAPD case -----
@@ -930,7 +1187,9 @@
   const rkInts = (refs) => { const ids = new Set(refs.map((r) => r.id)); return db.interventions.filter((i) => ids.has(i.referralId)); };
   const rkPlaced = (r) => !!(r.rtw?.date && r.rtw.employer && r.rtw.position);
   const rkActive = (r) => ['Open', 'In progress', 'Pending closure'].includes(r.status);
-  const rkWork = (r) => !!r && rkAccess() === 'officer' && r.officer === session.user && !['Pending closure', 'Closed', 'Transferred'].includes(r.status);
+  /** The assigned RS officer, or a supervisor whose scope includes the referral, updates it while it is not waiting for review or closed. */
+  const rkWork = (r) => !!r && !['Pending closure', 'Closed', 'Transferred'].includes(r.status)
+    && (rkAccess() === 'officer' ? r.officer === session.user : rkAccess() === 'state' && rkVisible().includes(r));
   const rkAge = (r) => Math.max(0, Math.round((new Date(r.status === 'Closed' && r.closure?.decidedAt ? r.closure.decidedAt : `${D.TODAY}T12:00`) - new Date(r.receivedAt)) / 86400000));
   const RK_TONE = { Open: 'blue', 'In progress': 'amber', 'Pending closure': 'amber', Closed: 'green', Transferred: '', Normal: '', High: 'amber', Critical: 'red',
     'Awaiting feedback': 'amber', Shortlisted: 'blue', 'Interview scheduled': 'blue', 'Not shortlisted': 'red', 'Employer declined': 'red', Offered: 'green', Placed: 'green', Withdrawn: '' };
@@ -1223,7 +1482,8 @@
   const JS_OB = ['Profiling in the work basket', 'Profile sent to the employer', 'Profiling and profile sending'];
   const JS_STATUS = ['In process', 'Successful', 'Unsuccessful'];
   const JS_TONE = { 'In process': 'amber', Successful: 'green', Unsuccessful: 'red' };
-  const jsCanEdit = () => session.dept === 'recruitment' && role() === 'ro';
+  // Officers and supervisors add, edit and send jobseekers. The SRS matrix gives supervisors read access only – to be confirmed.
+  const jsCanEdit = () => session.dept === 'recruitment' && ['ro', 'sup'].includes(role());
 
   SCREENS.jobseekers = () => {
     if (session.dept !== 'recruitment') return SCREENS.home();
@@ -1245,7 +1505,7 @@
       <p class="sub">Showing ${plural(list.length, 'candidate record')}</p>
       <div class="list">${list.map(card).join('') || empty('No candidates found.')}</div>
       <p class="field__hint">Personal data and CVs need controlled access in the real system. This demo uses no real data.</p>`;
-    return layout({ top: topTitle('Jobseeker Management'), body, nav: 'jobseekers', footer: jsCanEdit() ? '<button type="button" class="btn btn--primary" data-act="js-form">Add Candidate</button>' : '' });
+    return layout({ top: topTitle('Jobseeker Management'), body, nav: 'jobseekers', footer: jsCanEdit() ? '<button type="button" class="btn btn--primary" data-act="js-form">＋ Add Candidate</button>' : '' });
   };
 
   SCREENS.jobseeker = (r) => {
@@ -1256,9 +1516,8 @@
     const body = `<div class="case-head"><p class="h1">${esc(x.name)}</p><p class="sub">${esc(jsTypeLabel(x.type))} · added ${esc(fmtDate(x.createdAt))} by ${esc(x.createdBy)}</p>
         <div class="chips">${pill(x.status, JS_TONE[x.status])}${pill(x.source, 'blue')}</div></div>
       <section class="card"><h2 class="card__title">Candidate Profile Summary</h2><div class="details">
-        ${detail('Education', x.education)}${detail('Expected salary', rm(x.salary))}${detail('Experience', x.experience || 'Not filled in')}${detail('Match score (sample)', `${x.score}%`)}
-        ${detail('State', x.state)}${detail('Phone', x.phone)}${detail('E-mail', x.email, true)}${detail('Profile summary', x.summary || 'No summary yet.', true)}</div>
-        <p class="field__hint">The match score is sample data for the proposed scoring on education, position and experience, and salary.</p></section>
+        ${detail('Education', x.education)}${detail('Expected salary', rm(x.salary))}${detail('Experience', x.experience || 'Not filled in')}${detail('Match score', `${x.score}%`)}
+        ${detail('State', x.state)}${detail('Phone', x.phone)}${detail('E-mail', x.email, true)}${detail('Profile summary', x.summary || 'No summary yet.', true)}</div></section>
       ${x.type === 'ob' ? `<section class="card"><h2 class="card__title">OB – LOE Intervention</h2><div class="details">${detail('Recruitment intervention', x.obAction, true)}${detail('Recruitment officer', x.obOfficer)}${detail('Intervention date', x.obDate ? fmtDate(x.obDate) : '')}${detail('Employer or job order', x.obEmployer, true)}</div></section>` : ''}
       <section class="card"><h2 class="card__title">Sent to Recruitment Cases</h2>${sent.length ? sent.map((id) => `<a class="link-btn" href="#/case/${encodeURIComponent(id)}/candidates">${esc(id)}</a>`).join(' · ') : empty('Not sent to a case yet.')}</section>`;
     const footer = jsCanEdit() ? `<button type="button" class="btn btn--ghost" data-act="js-form" data-id="${esc(x.id)}">Edit</button><button type="button" class="btn btn--primary" data-act="js-send" data-id="${esc(x.id)}">Send to a Case</button>` : '';
@@ -1789,7 +2048,7 @@
     'rk-propose': (el) => {
       const x = rkById(el.dataset.id);
       if (!rkWork(x)) return;
-      openSheet(`${sheetHead('Propose closure', `${esc(x.name)}. Your supervisor reviews it, and the record is locked until then.`)}
+      openSheet(`${sheetHead('Propose closure', `${esc(x.name)}. ${rkAccess() === 'state' ? 'You can then approve or return it under Closure review.' : 'Your supervisor reviews it, and the record is locked until then.'}`)}
         <div class="field"><label class="field__label" for="f-reason">Closure reason</label><select class="select" id="f-reason" name="reason">${RK.CLOSURE_REASONS.map((r) => `<option>${esc(r)}</option>`).join('')}</select>${errSlot('reason')}</div>
         <div class="field"><label class="field__label" for="f-just">Justification and evidence</label><textarea class="textarea" id="f-just" name="just" maxlength="500"></textarea>${errSlot('just')}</div>
         ${sheetFoot('Propose closure')}`, (fd, form) => {
@@ -1799,7 +2058,7 @@
         x.status = 'Pending closure';
         x.closure = { reason, justification: just, proposedAt: nowISO(), proposedBy: me().name };
         rkLog(x, 'Proposed case closure');
-        addAlert('rosnah', 'recruitment', 'form', 'Special referral closure to review', `${x.id} · ${x.name}`, `#/referral/${x.id}/closure`, 'Cases');
+        if (session.user !== 'rosnah') addAlert('rosnah', 'recruitment', 'form', 'Special referral closure to review', `${x.id} · ${x.name}`, `#/referral/${x.id}/closure`, 'Cases');
         save(); toast('Closure proposed.');
       });
     },
@@ -1888,6 +2147,180 @@
     },
   });
 
+  // ---------- Report Card V2.5 case features: job orders, notes, profile referral, interview action and closing ----------
+  const options = (list, value) => list.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
+  const selectField = (name, label, list, value, extra = '') => `<div class="field"><label class="field__label" for="f-${name}">${label}</label><select class="select" id="f-${name}" name="${name}" ${extra}>${options(list, value)}</select>${errSlot(name)}</div>`;
+  /** Fields shared by Add Job Order and Edit Job Order. */
+  function jobOrderFields(c) {
+    const employers = [...new Set([...Object.keys(D.EMPLOYERS), ...(c ? [c.employer] : [])])];
+    return `${selectField('employer', 'Employer', [...(c ? [] : [['', 'Select an employer…']]), ...employers], c?.employer ?? '')}
+      ${inp('title', 'Job title', c?.title ?? '', 'text', 'maxlength="120" autocomplete="off"')}
+      <div class="grid-2">${selectField('category', 'Category', CATEGORIES, c?.category ?? 'Normal')}${selectField('hiring', 'Hiring type', HIRING_TYPES, c?.hiring ?? 'None')}</div>
+      <div class="grid-2">${inp('salary', 'Salary (RM)', c?.salary ?? '', 'number', 'min="0" step="0.01" inputmode="decimal"')}${inp('posts', 'Posts requested', c?.posts ?? 1, 'number', 'min="1" step="1" inputmode="numeric"')}</div>
+      ${selectField('state', 'Job location state', [...new Set([...JOB_STATES, ...(c ? [c.state] : [])])], c?.state ?? 'Selangor')}`;
+  }
+  /** Checks the shared fields; returns the values, or false after showing the first error. */
+  function readJobOrder(fd, form) {
+    const v = (k) => String(fd.get(k) || '').trim();
+    if (!v('employer')) return fieldError(form, 'employer', 'Choose an employer.');
+    if (!v('title')) return fieldError(form, 'title', 'Enter a job title.');
+    const salary = Number(v('salary'));
+    if (!v('salary') || !(salary >= 0)) return fieldError(form, 'salary', 'Enter a valid salary.');
+    const posts = Number(v('posts'));
+    if (!Number.isInteger(posts) || posts < 1) return fieldError(form, 'posts', 'Enter at least one post.');
+    return { employer: v('employer'), title: v('title'), category: v('category'), hiring: v('hiring'), salary, posts, state: v('state'), msic: msicOf(v('employer')) };
+  }
+
+  Object.assign(ACTIONS, {
+    'job-order': () => {
+      if (!['ro', 'sup'].includes(role())) return;
+      const me1 = role() === 'ro' ? session.user : supOfficers().find((k) => !officer(k).leave);
+      const officers = supOfficers().map((k) => { const o = officer(k); return [k, `${o.name} · ${o.group}${o.leave ? ' · on leave' : ` · ${openLoad(k)} open`}`]; });
+      openSheet(`${sheetHead('Add Job Order', 'Create a Job Order and add it to the Work Basket.')}${jobOrderFields(null)}
+        ${selectField('officer', 'Assigned officer', officers, me1)}${sheetFoot('Add Job Order')}`, (fd, form) => {
+        const j = readJobOrder(fd, form);
+        if (!j) return false;
+        const k = fd.get('officer'); const o = officer(k);
+        if (o.leave) return fieldError(form, 'officer', `${o.name} is on leave. Choose another officer.`);
+        const num = (re, s) => Number(re.exec(s)?.[1] ?? 0);
+        const at = nowISO();
+        const id = `RC-2026-${String(Math.max(0, ...db.cases.map((c) => num(/^RC-\d{4}-(\d+)$/, c.id))) + 1).padStart(6, '0')}`;
+        const vac = `VAC-${String(Math.max(0, ...db.cases.map((c) => num(/^VAC-(\d+)$/, c.vac))) + 1).padStart(5, '0')}`;
+        db.cases.unshift({
+          id, vac, ...j, group: o.group, officer: k, assignment: 'Round robin', assignedAt: at, received: at, ageing: 0, status: 'New',
+          contact: null, firstSent: null, finalSent: null, candidates: [], interviews: [],
+          activity: [{ at, by: me().name, text: `Job Order added to the Work Basket and assigned to ${o.name}.` }],
+        });
+        if (k !== session.user && D.USERS.some((u) => u.id === k)) addAlert(k, 'recruitment', 'case', 'New Job Order assigned to you', `${id} · ${j.title}`, `#/case/${id}`, 'Cases');
+        save(); go(`#/case/${encodeURIComponent(id)}`); toast(`${id} added to the Work Basket.`);
+      });
+    },
+    'edit-job-order': (el) => {
+      const c = caseById(el.dataset.id);
+      if (!isHandling(c) || !isOpen(c)) return;
+      openSheet(`${sheetHead(`Edit Job Order · ${c.id}`, 'Changes are saved to this demo case and recorded in its activity log.')}${jobOrderFields(c)}${sheetFoot('Save Job Order')}`, (fd, form) => {
+        const j = readJobOrder(fd, form);
+        if (!j) return false;
+        Object.assign(c, j);
+        log(c, 'Job Order details edited.');
+        save(); toast('Job Order saved.');
+      });
+    },
+    'case-note': (el) => {
+      const c = caseById(el.dataset.id);
+      if (!isHandling(c)) return;
+      openSheet(`${sheetHead('Add Case Note', esc(`${c.id} · ${c.title}`))}
+        <div class="field"><label class="field__label" for="f-note">Case note</label><textarea class="textarea" id="f-note" name="note" maxlength="500"></textarea>${errSlot('note')}<p class="field__hint">Added to the case activity log, up to 500 characters.</p></div>
+        ${sheetFoot('＋ Add Note')}`, (fd, form) => {
+        const note = String(fd.get('note') || '').trim();
+        if (!note) return fieldError(form, 'note', 'Enter a case note.');
+        log(c, `Case note: ${note}`);
+        save(); toast('Note added.');
+      });
+    },
+    'send-resume': (el) => {
+      const c = caseById(el.dataset.id);
+      if (!isHandling(c) || !isOpen(c) || c.status === 'New') return;
+      const sentNames = new Set(c.candidates.filter((x) => x.sentAt).map((x) => x.name));
+      const choices = db.jobseekerRecords.filter((j) => !sentNames.has(j.name));
+      openSheet(`${sheetHead('Send Resume', 'Pick a candidate from Jobseeker Management to send to this job order.')}
+        <div class="field"><label class="field__label" for="f-jo">Job order</label><input class="input" id="f-jo" value="${esc(`${c.id} · ${c.title}`)}" readonly></div>
+        ${selectField('candidate', 'Select candidate', [['', 'Select…'], ...choices.map((j) => [j.id, `${j.name} · ${j.education} · ${j.source}`])], '')}
+        <div class="grid-2">${selectField('method', 'Referral method', ['Resume submission'], 'Resume submission')}<div class="field"><label class="field__label" for="f-initial">Initial status</label><input class="input" id="f-initial" value="In process" readonly></div></div>
+        <div class="field"><label class="field__label" for="f-note">Referral note</label><textarea class="textarea" id="f-note" name="note" maxlength="500" placeholder="Profile summary and what the employer needs…"></textarea><p class="field__hint">Up to 500 characters.</p></div>
+        ${sheetFoot('Send Profile')}`, (fd, form) => {
+        const j = choices.find((x) => x.id === fd.get('candidate'));
+        if (!j) return fieldError(form, 'candidate', 'Choose a candidate.');
+        const at = nowISO();
+        const fields = { sentAt: at, referralStatus: 'In process', referralMethod: fd.get('method'), referralNote: String(fd.get('note') || '').trim() || undefined, jobseekerId: j.id };
+        // Someone already on the candidate list but not yet sent is updated, not added twice.
+        const listed = c.candidates.find((x) => x.name === j.name);
+        if (listed) Object.assign(listed, fields);
+        else c.candidates.push({ id: `js${Date.now()}`, name: j.name, ic: '000000000000', source: 'Jobseeker Management', education: j.education, phone: j.phone, email: j.email, profile: j.phone && j.email ? 'complete' : 'incomplete', ...fields });
+        c.firstSent ||= at; c.finalSent = at;
+        log(c, `Sent the resume of ${j.name} to the employer`);
+        save(); toast(`Resume of ${j.name} sent.`);
+      });
+    },
+    'referral-result': (el) => {
+      const c = caseById(el.dataset.id); const x = c.candidates.find((y) => y.id === el.dataset.cand);
+      if (!isHandling(c) || !isOpen(c) || !x) return;
+      const cur = referralOutcome(x);
+      openSheet(`${sheetHead('Update Status and Placement Proof', esc(x.name))}
+        ${selectField('status', 'Result', ['In process', 'Successful', 'Unsuccessful'], cur, 'data-change="referral-status"')}
+        <div class="field" id="placement-proof"${cur === 'Successful' ? '' : ' hidden'}><label class="field__label" for="f-proof">Proof of placement (optional)</label>
+          <input class="input" id="f-proof" name="proof" type="file" accept=".pdf,.jpg,.jpeg,.png">${errSlot('proof')}<p class="field__hint">PDF or image. The demo records the file name only; nothing is uploaded.</p></div>
+        ${sheetFoot('Save Result')}`, (fd) => {
+        const status = fd.get('status'); const file = fd.get('proof');
+        x.referralStatus = status;
+        x.placementProof = status === 'Successful' ? (file && file.size ? file.name : x.placementProof) : undefined;
+        log(c, `${x.name}: ${status}`);
+        save(); toast('Result saved.');
+      });
+    },
+    'interview-action': (el) => {
+      const c = caseById(el.dataset.id);
+      if (!isHandling(c) || !isOpen(c)) return;
+      const a = c.interviewAction || {};
+      openSheet(`${sheetHead('Interview Action', esc(c.id))}
+        ${inp('date', 'Interview date', a.date || '', 'date')}
+        ${selectField('type', 'Interview type', [['', 'Select…'], 'PERKESO', 'Employer', 'Self'], a.type || '')}
+        <div class="grid-2">${inp('called', 'Candidates called', a.called ?? 0, 'number', 'min="0" max="999" inputmode="numeric"')}${inp('attended', 'Interview attendance', a.attended ?? 0, 'number', 'min="0" max="999" inputmode="numeric"')}</div>
+        ${sheetFoot('Save Schedule')}`, (fd, form) => {
+        const date = fd.get('date'); const type = fd.get('type'); const called = Number(fd.get('called')); const attended = Number(fd.get('attended'));
+        if (!date) return fieldError(form, 'date', 'Choose the interview date.');
+        if (!type) return fieldError(form, 'type', 'Choose the interview type.');
+        if (!Number.isInteger(called) || called < 0) return fieldError(form, 'called', 'Enter 0 or more.');
+        if (!Number.isInteger(attended) || attended < 0) return fieldError(form, 'attended', 'Enter 0 or more.');
+        if (attended > called) return fieldError(form, 'attended', 'Attendance cannot be more than the number of candidates called.');
+        c.interviewAction = { date, type, called, attended };
+        log(c, `Interview action: ${type} on ${fmtDate(date)}, ${called} called, ${attended} attended`);
+        save(); toast('Interview action saved.');
+      });
+    },
+    'close-job-order': (el) => {
+      const c = caseById(el.dataset.id);
+      if (!isHandling(c) || !isOpen(c)) return;
+      if (c.category === 'PAPD' && !c.candidates.some((x) => x.sentAt)) return;
+      openSheet(`${sheetHead(`Close Job Order · ${c.id}`, esc(c.title))}
+        ${selectField('decision', 'Case outcome', ['With offer', 'Without offer'], 'With offer')}
+        ${inp('filled', 'Posts filled locally', filledOf(c), 'number', `min="0" max="${c.posts}" step="1" inputmode="numeric"`)}<p class="field__hint" style="margin-block-start:-4px">Between 0 and ${c.posts}.</p>
+        <div class="field"><label class="field__label" for="f-note">Closure note (optional)</label><textarea class="textarea" id="f-note" name="note" maxlength="500"></textarea><p class="field__hint">Up to 500 characters.</p></div>
+        ${sheetFoot('Confirm Closure')}`, (fd, form) => {
+        const filled = Number(fd.get('filled'));
+        if (!Number.isInteger(filled) || filled < 0 || filled > c.posts) return fieldError(form, 'filled', `Enter a number from 0 to ${c.posts}.`);
+        const decision = String(fd.get('decision')).toLowerCase(); const note = String(fd.get('note') || '').trim();
+        c.status = 'Closed'; c.filledLocally = filled;
+        c.closed = { reason: `Closed ${decision}${note ? `: ${note}` : ''}`, date: nowISO(), filled };
+        log(c, `Job Order closed ${decision}${note ? ` — ${note}` : ''}.`);
+        save(); toast('Job Order closed.');
+      });
+    },
+    risk: (el) => { const k = el.dataset.k; const b = Number(el.dataset.b); ui.risk = ui.risk?.key === k && ui.risk.band === b ? null : { key: k, band: b }; ui.riskAll = false; render(); },
+    'risk-clear': () => { ui.risk = null; render(); },
+    'risk-all': () => { ui.riskAll = !ui.riskAll; render(); },
+    'alloc-simulate': () => {
+      const sim = ui.alloc || (ui.alloc = { salary: '7500', state: 'Selangor', result: '' });
+      sim.salary = document.getElementById('f-sim-salary').value; sim.state = document.getElementById('f-sim-state').value;
+      const amount = Number(sim.salary);
+      if (!sim.salary || !(amount >= 0)) sim.result = 'Enter the salary offered.';
+      else if (amount < 5000) sim.result = 'Salary below RM 5,000: refer to the approved allocation matrix. No automatic allocation is assumed for this band.';
+      else {
+        const groups = amount >= 10000 ? ['RS'] : ['RE', 'RS'];
+        const next = Object.keys(D.OFFICERS).filter((k) => { const o = officer(k); return o.state === sim.state && !o.leave && groups.includes(o.group); })
+          .sort((a, b) => openLoad(a) - openLoad(b) || officer(a).name.localeCompare(officer(b).name))[0];
+        sim.result = next ? `Suggested officer for a PAPD job order of ${rm(amount)} in ${sim.state}: ${officer(next).name} (${officer(next).group}, ${plural(openLoad(next), 'open case')}). This has not been saved.` : `No active ${groups.join(' or ')} officer in ${sim.state}.`;
+      }
+      render();
+    },
+    'alloc-reassign': () => {
+      const id = document.getElementById('f-alloc-case').value;
+      if (!id) { toast('Choose a case to reassign.'); return; }
+      ui.selected = new Set([id]);
+      ACTIONS.reassign();
+    },
+  });
+
   function proofField(optional = false) {
     return `<div class="field"><span class="field__label">Interview proof${optional ? ' (optional)' : ''}</span>
       <label class="drop">${icon('upload', 22)}<span id="proof-name">Upload attendance sheet or photo</span><small>PDF or image, up to 5 MB</small>
@@ -1949,7 +2382,7 @@
   }
 
   function resetUi() {
-    Object.assign(ui, { query: '', filter: 'all', sort: 'ageing', slaOnly: false, supOfficer: 'all', alertFilter: 'All', candSel: {}, checklist: {}, jsTab: 'all', jsQuery: '', cat: 'all', rkQuery: '', rkFilter: 'all', nzQuery: '', nzFilter: 'all' });
+    Object.assign(ui, { query: '', filter: 'all', sort: 'ageing', slaOnly: false, supOfficer: 'all', alertFilter: 'All', candSel: {}, checklist: {}, jsTab: 'all', jsQuery: '', cat: 'all', rkQuery: '', rkFilter: 'all', nzQuery: '', nzFilter: 'all', risk: null, riskAll: false, alloc: null });
     ui.selected = new Set();
   }
 
@@ -1987,10 +2420,13 @@
     if (t.dataset.input === 'rkQuery') { ui.rkQuery = t.value; render(); }
     if (t.dataset.input === 'jsQuery') { ui.jsQuery = t.value; render(); }
     if (t.dataset.input === 'nzQuery') { ui.nzQuery = t.value; render(); }
+    if (t.dataset.input === 'alloc-salary') (ui.alloc ||= { salary: '7500', state: 'Selangor', result: '' }).salary = t.value;
   });
   document.addEventListener('change', (e) => {
     const t = e.target; const k = t.dataset.change;
-    if (k === 'sup-officer') { ui.supOfficer = t.value; render(); }
+    if (k === 'sup-officer') { ui.supOfficer = t.value; ui.risk = null; render(); }
+    if (k === 'alloc-state') (ui.alloc ||= { salary: '7500', state: 'Selangor', result: '' }).state = t.value;
+    if (k === 'referral-status') document.getElementById('placement-proof').hidden = t.value !== 'Successful';
     if (k === 'report-month') { ui.reportMonth = t.value; render(); }
     if (k === 'js-type') { const ob = t.value === 'ob'; document.getElementById('js-ob').hidden = !ob; const src = t.form.source; src.disabled = ob; if (ob) src.value = 'ASSIST / OB'; }
     if (k === 'nz-unit') { const sel = document.getElementById('nz-subcategory'); const list = D.INSPECTION.UNITS[t.value] || []; sel.disabled = !list.length; sel.innerHTML = `<option value="">${list.length ? 'Select…' : 'Choose a unit first'}</option>${list.map((x) => `<option>${esc(x)}</option>`).join('')}`; }

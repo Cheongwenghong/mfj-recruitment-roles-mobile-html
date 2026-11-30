@@ -22,7 +22,7 @@ Sign in from **Demo accounts** on the sign-in screen, or from the list beside th
 | Siti Aminah binti Yusof | Recruitment Officer (RE), and Recommending Officer in PAPD | Choose a department, record employer contact, add a candidate with IC look-up, send candidates, upload interview proof, record late results, endorse HOR-2026-00731, switch department |
 | Ahmad Faiz bin Rahman | Recruitment Officer (RE) | Receives cases a supervisor reassigns |
 | Lim Wei Ming | Recruitment Officer (RS) | Special referrals: send CVs, add follow-ups, confirm return to work, propose closure |
-| Rosnah binti Ismail | Supervisor (Selangor) | Filter by officer, reassign cases, approve or return special referral closures, reports, closures and SKT targets |
+| Rosnah binti Ismail | Supervisor (Selangor) | Filter by officer, reassign cases, approve or return special referral closures, reports, closures and SKT targets. Can also do everything an RE or RS officer can on cases and referrals in Selangor |
 | Farah binti Aziz | PAPD Admin Officer | PAPD overview, work basket by stage, reassign the Recommending Officer, correct form information, monthly reports |
 | Azman bin Yahya | Recommending Officer | Score breakdown and recommend a number of posts |
 | Halimah binti Omar | Certifying Officer | Certify supported or not supported, decision letter with QR code and hand-off |
@@ -39,8 +39,14 @@ Added from PERKESO Report Card V2.5, as in the web demo's version 2:
 - **Special referrals (Rujukan Khas):** for RS officers and the supervisor. HQ registers and assigns referrals on the web. RE officers see the menu with a notice that their access is not configured yet.
 - **ES inspection (Naziran ES):** raise a report with evidence files and links, and follow its status. The Naziran ES officer updates the status on the web.
 - **Reports** for officers and the supervisor.
-- **Jobseeker Management** (Pencari Kerja in the Report Card), in the bottom bar: new candidates, jobseeker records and OB – LOE people, a profile summary, an add and edit form with OB – LOE fields, and sending a person to a case. Officers add and edit; the supervisor can only view.
+- **Jobseeker Management** (Pencari Kerja in the Report Card), in the bottom bar: new candidates, jobseeker records and OB – LOE people, a profile summary, an add and edit form with OB – LOE fields, and sending a person to a case. Officers and the supervisor add, edit and send (the SRS matrix gives supervisors read access only – to be confirmed).
 - Menu labels and screen titles are in Title Case.
+- **Home charts:** two donuts (cases by SLA position, closed cases against SLA), SLA risk bars by officer (supervisor) or category (officer) whose parts filter a priority list, a candidate funnel, posts filled by category, monthly activity, and charts for Jobseeker Management, Special Referrals, ES Inspection and PAPD. Each chart has **View the numbers**. Charts are drawn with plain SVG and CSS, so there is still no library to load.
+- **Job orders:** **＋ Add Job Order** in the work basket, and **Edit Job Order** on the case. The case shows the ASSIST code and job order source (sample values) and the number of profiles sent.
+- **Case page:** new **Profile Referral** tab (Send Resume from Jobseeker Management, eligibility checks, experience and expected salary, result and placement proof), an **Interview Action** card on the Interviews tab, case notes with a previous notes list, special referral CVs for the vacancy, and a **Closure** tab with closing evidence and **Close Job Order** (with or without an offer; a PAPD job order needs at least one resume sent).
+- **Case Allocation** (under More): salary-band rules, a routing simulation that saves nothing, and officer workload with an imbalance alert. The supervisor can reassign from it.
+- **System Reminders:** the bell shows a dot when cases are past SLA, and Alerts lists them at the top. No e-mail is sent.
+- **Supervisors** can do what RE and RS officers can (contact the employer, add and send candidates, record interviews, endorse HOR / BAT, close job orders, and work and propose closure of special referrals), plus their own actions.
 - **Reassignment records** are no longer a menu item. The supervisor still reassigns from the work basket, and the case history keeps each move.
 - Extra mock records, so each type of figure an officer or PAPD officer sees shows between 2 and 7. Totals, and supervisor and PAPD admin figures that add up several officers, can be higher.
 
