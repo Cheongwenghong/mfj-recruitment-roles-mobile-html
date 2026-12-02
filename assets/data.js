@@ -323,5 +323,5 @@
     '990830105588': { name: 'Nur Aisyah binti Karim', phone: '019-8812034', email: 'aisyah.k@example.my', education: 'SPM', complete: true },
   };
 
-  window.MFJ_DATA = { USERS, OFFICERS, OTHER_STATES, PAPD_OFFICERS, SLA, RULES, REGISTERED, seed, score };
+  window.MFJ_DATA = { USERS, OFFICERS, OTHER_STATES, PAPD_OFFICERS, SLA, RULES, REGISTERED, CRITERIA, seed, score };
 })();

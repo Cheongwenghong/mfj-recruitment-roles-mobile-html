@@ -26,6 +26,10 @@ Sign in from **Demo accounts** on the sign-in screen, or from the list beside th
 | Farah binti Aziz | PAPD Admin Officer | PAPD overview, work basket by stage, reassign the Recommending Officer, correct form information, monthly reports |
 | Azman bin Yahya | Recommending Officer | Score breakdown and recommend a number of posts |
 | Halimah binti Omar | Certifying Officer | Certify supported or not supported, decision letter with QR code and hand-off |
+| Kamal bin Ariffin | Supervisor (HQ) | National scope with a State filter, all states in the work basket and reports, registers special referrals and assigns an RS officer, updates ES inspection action status, audit trail |
+| Encik Rahim (HR Manager) | Employer | Dashboard, My Vacancies, set interviews, record results, add the HOR / BAT form and sign it, cancel a vacancy. Sees only their own vacancies |
+| Hakim bin Salleh | System Administrator (Recruitment) | Settings (general values, SLA by category, state rules, public holidays), change log, audit trail. Changes apply to the rules the other roles see |
+| Nadia binti Rahim | System Administrator (PAPD) | Exemption rules, score weights, letter templates, review target, change log, audit trail. Edited letter wording shows on issued letters |
 
 A full run: as Siti, endorse **RC-2026-000412** (it becomes **PAPD-2026-00043**), then as Azman recommend it, then as Halimah certify it, then as Siti see the result returned to the vacancy.
 
@@ -52,6 +56,10 @@ Added from PERKESO Report Card V2.5, as in the web demo's version 2:
 - **Reassignment records** are no longer a menu item. The supervisor still reassigns from the work basket, and the case history keeps each move.
 - Extra mock records, so each type of figure an officer or PAPD officer sees shows between 2 and 7. Totals, and supervisor and PAPD admin figures that add up several officers, can be higher.
 
+## Roles from the web demo (version 3)
+
+All web roles are here, with the same rules in the mobile design. The PAPD Admin Officer also gets the **Officer List** (title, area and leave), and every supervisor and administrator has an **Audit Trail**. Employers and administrators use their own tab bars. Settings and officer changes are kept in this browser and used by the other roles straight away. Every saved change adds an audit trail entry.
+
 ## How the mobile app differs from the web dashboard
 
 - Bottom navigation instead of a sidebar: Home, Work Basket, Jobseeker Management and Profile in Recruitment, and Home, Work Basket, Alerts and Profile in PAPD. Alerts are always one tap away from the bell at the top.
@@ -67,6 +75,7 @@ Added from PERKESO Report Card V2.5, as in the web demo's version 2:
 | `index.html` | Page shell and phone frame |
 | `assets/app.css` | Styles |
 | `assets/data.js` | Demo users, cases and alerts |
+| `assets/data-v3.js` | Version 3 data: Employer, HQ and System Administrator accounts, settings, change logs, audit trail, other states for HQ |
 | `assets/data-v2.js` | Version 2 data: employer contacts, special referrals, inspection reports and extra mock records |
 | `assets/app.js` | Screens, rules and actions |
 | `assets/vendor/qrcode.min.js` | QR code library ([node-qrcode](https://github.com/soldair/node-qrcode) 1.5.4, MIT), bundled for browsers |

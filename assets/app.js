@@ -4,12 +4,13 @@
   'use strict';
 
   const D = window.MFJ_DATA;
-  const DB_KEY = 'mfj-recruitment-mobile-db-v4';
+  const DB_KEY = 'mfj-recruitment-mobile-db-v5';
   const SESSION_KEY = 'mfj-recruitment-mobile-session';
 
   // ---------- State ----------
   let db = loadDb();
   let session = loadSession();
+  applyConfig();
   const ui = {
     query: '', filter: 'all', sort: 'ageing', slaOnly: false, selected: new Set(), supOfficer: 'all',
     alertFilter: 'All', candSel: {}, checklist: {}, reportMonth: '2026-11', jsTab: 'all', jsQuery: '', cat: 'all', rkQuery: '', rkFilter: 'all', nzQuery: '', nzFilter: 'all',
@@ -22,6 +23,14 @@
       if (raw) return JSON.parse(raw);
     } catch { /* fall back to fresh data */ }
     return D.seed();
+  }
+  /** Settings the System Administrators change are applied to the shared rules every screen reads. */
+  function applyConfig() {
+    const c = db.config; if (!c) return;
+    Object.assign(D.SLA, c.sla); D.RULES.minAdvertDays = c.minAdvertDays; D.RULES.minProof = c.minLocalInterviewed;
+    const p = db.papdConfig;
+    if (p) { D.RULES.papdTargetDays = p.reviewTargetDays; p.weights.forEach(([, w], i) => { if (D.CRITERIA[i]) D.CRITERIA[i][1] = w; }); }
+    for (const [k, o] of Object.entries(db.papdOfficers || {})) if (D.PAPD_OFFICERS[k]) Object.assign(D.PAPD_OFFICERS[k], { title: o.title, area: o.area, leave: o.leave || '' });
   }
   function save() { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
   function loadSession() {
@@ -113,7 +122,8 @@
   function recCases() {
     const r = role();
     if (r === 'ro') return db.cases.filter((c) => c.officer === session.user);
-    if (r === 'sup') return db.cases.filter((c) => c.state === 'Selangor');
+    if (r === 'sup') return isHQ() ? db.cases : db.cases.filter((c) => c.state === 'Selangor');
+    if (r === 'emp') return db.cases.filter((c) => c.employer === empName());
     return [];
   }
   const caseById = (id) => db.cases.find((c) => c.id === id);
@@ -196,7 +206,7 @@
 
   // ---------- Layout ----------
   /** Cases past SLA in the user's scope: the Report Card's system reminders ("Peringatan Sistem"). */
-  const reminders = () => (session.dept === 'recruitment' ? recCases().filter(pastSla) : []);
+  const reminders = () => (session.dept === 'recruitment' && ['ro', 'sup'].includes(role()) ? recCases().filter(pastSla) : []);
   function bell() {
     const n = unread(); const late = reminders().length;
     return `<a class="icon-btn" href="#/alerts" aria-label="Alerts${n ? `, ${n} unread` : ''}${late ? `, ${plural(late, 'case')} past SLA` : ''}">${icon('bell', 22)}${n || late ? '<span class="icon-btn__dot"></span>' : ''}</a>`;
@@ -210,7 +220,12 @@
   function tabbar(active) {
     const n = unread();
     const item = (key, href, label, ic) => `<a href="${href}"${active === key ? ' aria-current="page"' : ''}>${icon(ic, 22)}<span>${label}</span>${key === 'alerts' && n ? `<span class="tabbar__badge">${n}</span>` : ''}</a>`;
-    return `<nav class="tabbar" aria-label="Main">${item('home', '#/home', 'Home', 'home')}${item('basket', '#/basket', 'Work Basket', 'folder')}${session.dept === 'recruitment' ? item('jobseekers', '#/jobseekers', 'Jobseeker Management', 'people') : item('alerts', '#/alerts', 'Alerts', 'bell')}${item('profile', '#/profile', 'Profile', 'user')}</nav>`;
+    const r = role();
+    const items = ['rsa', 'psa'].includes(r)
+      ? [item('home', '#/home', 'Home', 'home'), item('settings', '#/settings', 'Settings', 'filter'), item('changelog', '#/changelog', 'Change Log', 'file'), item('audit', '#/audit', 'Audit Trail', 'shield'), item('profile', '#/profile', 'Profile', 'user')]
+      : [item('home', '#/home', 'Home', 'home'), item('basket', '#/basket', r === 'emp' ? 'My Vacancies' : 'Work Basket', 'folder'),
+        session.dept === 'recruitment' && r !== 'emp' ? item('jobseekers', '#/jobseekers', 'Jobseeker Management', 'people') : item('alerts', '#/alerts', 'Alerts', 'bell'), item('profile', '#/profile', 'Profile', 'user')];
+    return `<nav class="tabbar" aria-label="Main" style="grid-template-columns:repeat(${items.length},1fr)">${items.join('')}</nav>`;
   }
   const layout = ({ top = '', body = '', footer = '', nav = '' }) =>
     `${top}<main class="view" id="view">${body}</main>${footer ? `<div class="footer">${footer}</div>` : ''}${nav ? tabbar(nav) : ''}`;
@@ -413,6 +428,9 @@
     const r = role();
     if (r === 'ro') return homeOfficer();
     if (r === 'sup') return homeSupervisor();
+    if (r === 'emp') return homeEmployer();
+    if (r === 'rsa') return homeRsa();
+    if (r === 'psa') return homePsa();
     if (r === 'admin') return homeAdmin();
     if (r === 'rec') return homeRecommending();
     return homeCertifying();
@@ -620,16 +638,21 @@
       ${item('#/recreports', 'chart', 'Reports')}
       ${item('#/nz', 'shield', 'ES Inspection')}
       ${item('#/allocation', 'shuffle', 'Case Allocation')}
-      ${role() === 'sup' ? item('#/closures', 'target', 'Closures and Targets (SKT)') : ''}</div>`;
+      ${role() === 'sup' ? item('#/closures', 'target', 'Closures and Targets (SKT)') : ''}
+      ${role() === 'sup' ? item('#/audit', 'shield', 'Audit Trail') : ''}</div>`;
   }
 
-  function supOfficers() { return Object.keys(D.OFFICERS).filter((k) => D.OFFICERS[k].state === 'Selangor'); }
+  function supOfficers() { return Object.keys(D.OFFICERS).filter((k) => isHQ() || D.OFFICERS[k].state === 'Selangor'); }
 
   function homeSupervisor() {
-    const scope = recCases().filter((c) => ui.supOfficer === 'all' || c.officer === ui.supOfficer);
-    const options = [['all', 'All officers'], ...supOfficers().map((k) => [k, officer(k).name])];
+    const hq = isHQ();
+    const states = [...new Set(recCases().map((c) => c.state))].sort();
+    if (!hq) ui.hqState = 'all';
+    const scope = recCases().filter((c) => (ui.hqState === 'all' || !ui.hqState || c.state === ui.hqState) && (ui.supOfficer === 'all' || c.officer === ui.supOfficer));
+    const options = [['all', 'All officers'], ...supOfficers().filter((k) => !hq || !ui.hqState || ui.hqState === 'all' || officer(k).state === ui.hqState).map((k) => [k, officer(k).name])];
     const late = scope.filter(pastSla);
     const body = `${chips(access().chips)}
+      ${hq ? `<div class="field"><label class="field__label" for="f-hq-state">State</label><select class="select" id="f-hq-state" data-change="hq-state"><option value="all">All states</option>${states.map((x) => `<option value="${esc(x)}"${ui.hqState === x ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>` : ''}
       <div class="field"><label class="field__label" for="f-sup-officer">Officer</label>
         <select class="select" id="f-sup-officer" data-change="sup-officer">${options.map(([v, l]) => `<option value="${v}"${ui.supOfficer === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
       ${late.length ? notice('red', 'sla', `<strong>${plural(late.length, 'case is', 'cases are')} past their SLA</strong>`) : ''}
@@ -803,7 +826,9 @@
       ${charts.modules}
       <h2 class="h2">Officer workload</h2>
       <div class="card people" style="padding-block:4px">${workload}</div>
-      <div class="menu"><a class="menu__item" href="#/reports">${icon('chart', 18)}<span class="menu__label">Monthly PAPD Reports</span>${icon('chev', 18)}</a></div>`;
+      <div class="menu"><a class="menu__item" href="#/officers">${icon('people', 18)}<span class="menu__label">Officer List</span>${icon('chev', 18)}</a>
+        <a class="menu__item" href="#/reports">${icon('chart', 18)}<span class="menu__label">Monthly PAPD Reports</span>${icon('chev', 18)}</a>
+        <a class="menu__item" href="#/audit">${icon('shield', 18)}<span class="menu__label">Audit Trail</span>${icon('chev', 18)}</a></div>`;
     return layout({ top: topHello(), body, nav: 'home' });
   }
 
@@ -853,6 +878,7 @@
     if (cat) { ui.cat = cat; ui.filter = 'all'; history.replaceState(null, '', '#/basket'); }
     const off = r.q.get('officer');
     if (off) { ui.supOfficer = off; ui.filter = 'all'; history.replaceState(null, '', '#/basket'); }
+    if (role() === 'emp') return basketEmployer();
     return session.dept === 'papd' ? basketPapd() : basketRecruitment();
   };
 
@@ -938,7 +964,7 @@
       ${a.read ? '' : '<span class="alert__dot" aria-label="Unread"></span>'}</a>`;
     const filters = ['All', 'Unread', 'Cases', 'PAPD'].map((k) => `<button type="button" class="filter" data-act="alert-filter" data-f="${k}" aria-pressed="${ui.alertFilter === k}">${k}</button>`).join('');
     const late = reminders();
-    const remind = session.dept !== 'recruitment' ? '' : `<section class="card"><div class="card__head"><h2 class="card__title">System Reminders</h2>${late.length ? pill(plural(late.length, 'case past SLA', 'cases past SLA'), 'red') : pill('None past SLA', 'green')}</div>
+    const remind = session.dept !== 'recruitment' || !['ro', 'sup'].includes(role()) ? '' : `<section class="card"><div class="card__head"><h2 class="card__title">System Reminders</h2>${late.length ? pill(plural(late.length, 'case past SLA', 'cases past SLA'), 'red') : pill('None past SLA', 'green')}</div>
       ${notice('red', 'info', 'Reminders are shown on screen only in this demo. No automatic e-mail is sent.')}
       ${late.map((c) => `<a class="person" href="#/case/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit"><span class="person__text"><span class="person__name" style="display:block">${esc(c.id)} · ${esc(c.employer)}</span>
         <span class="person__meta">${esc(c.title)} · ${esc(officer(c.officer).name)} · ${c.ageing} / ${slaOf(c)} working days</span></span>${icon('chev', 18)}</a>`).join('') || empty('No case is past its SLA.')}
@@ -975,6 +1001,7 @@
   }
 
   SCREENS.case = (r) => {
+    if (role() === 'emp') { go(`#/vacancy/${encodeURIComponent(r.parts[1] || '')}`); return ''; }
     const c = caseById(r.parts[1]);
     if (!canOpenCase(c)) {
       const moved = c && db.reassignments.find((x) => x.rc === c.id && x.from.startsWith(me().name.split(' binti')[0].split(' bin')[0]));
@@ -1018,6 +1045,7 @@
       ${cvs ? `<section class="card"><div class="card__head"><h2 class="card__title">Special Referral CVs (${cvs.length})</h2><a class="link-btn" href="#/referrals?tab=interventions">Open Special Referrals</a></div>
         <p class="sub">CVs sent for this vacancy by RS officers under a special referral. They are counted apart from the candidate list.</p>
         ${cvs.map((i) => { const x = db.referrals.find((y) => y.id === i.referralId); return `<div class="row row--between"><span><span class="detail__value" style="display:block">${esc(x?.name)}</span><span class="sub">${esc(i.id)} · CV sent ${esc(fmtDate(i.cvDate))}</span></span>${rkPill(i.status)}</div>`; }).join('') || empty('No special referral CVs for this vacancy.')}</section>` : ''}
+      ${(() => { const moves = db.reassignments.filter((x) => x.rc === c.id); return `<section class="card"><h2 class="card__title">Reassignment Record</h2>${moves.length ? `<ul class="timeline">${moves.map((x) => `<li><p class="timeline__when">${esc(fmtDM(x.at))}${x.at && x.at.length > 10 ? `, ${esc(fmtTime(x.at))}` : ''}</p><p class="timeline__what"><b>${esc(x.from)}</b> → <b>${esc(x.to)}</b>${x.reason ? ` — ${esc(x.reason)}` : ''}</p></li>`).join('')}</ul>` : '<p class="sub">This case has not been reassigned.</p>'}</section>`; })()}
       <section class="card"><div class="card__head"><h2 class="card__title">Activity</h2>${isHandling(c) ? `<button type="button" class="btn btn--ghost btn--sm" data-act="case-note" data-id="${esc(c.id)}">＋ Add Note</button>` : ''}</div>${activityList(c.activity)}</section>
       <section class="card"><h2 class="card__title">Previous Notes</h2>${notes.length ? `<ul class="note-list">${notes.map((n) => `<li><span>${esc(n.text)}</span><span class="sub">${esc(n.kind)} · ${esc(n.by)} · ${esc(fmtDT(n.at))}</span></li>`).join('')}</ul>` : empty('No notes yet.')}
         <p class="field__hint">Dates are recorded by the system and cannot be edited.</p></section>`;
@@ -1183,7 +1211,7 @@
           ${viewBtn}
           ${f.status === 'Waiting for endorsement' && isHandling(c) ? `<a class="btn btn--primary btn--block" href="#/case/${encodeURIComponent(c.id)}/endorse">Review and endorse</a>` : ''}
           ${f.status === 'Waiting for endorsement' && !isHandling(c) ? '<p class="field__hint">Only the handling officer or a supervisor can endorse this form.</p>' : ''}
-          ${f.status === 'Returned to employer' ? '<p class="field__hint">Waiting for the employer to correct and resubmit the form in the employer app.</p>' : ''}</section>`;
+          ${f.status === 'Returned to employer' ? (role() === 'emp' && isOpen(c) ? `<p class="field__hint">Correct the form and submit it again.</p><button type="button" class="btn btn--primary btn--block" data-act="add-endorsement" data-id="${esc(c.id)}">Add Endorsement</button>` : '<p class="field__hint">Waiting for the employer to correct and resubmit the form.</p>') : ''}</section>`;
       }
       return efCard(c);
     };
@@ -1253,14 +1281,14 @@
   // ----- Supervisor extras -----
   SCREENS.closures = () => {
     if (role() !== 'sup') return SCREENS.home();
-    const t = Object.entries(db.targets).map(([k, v]) => {
+    const t = Object.entries(db.targets).filter(([k]) => isHQ() || officer(k).state === 'Selangor').map(([k, v]) => {
       const o = officer(k); const open = recCases().filter((c) => isOpen(c) && c.officer === k).length; const pct = Math.round((v.done / v.target) * 100);
       return `<section class="card"><div class="row" style="gap:11px"><span class="avatar avatar--sm">${esc(o.initials)}</span><div style="flex:1"><p class="person__name">${esc(o.name)}</p>
         <p class="person__meta">${esc(o.grade)} · ${open} open · ${plural(v.filled, 'post')} filled locally</p></div><span class="h2" style="color:${pct >= 100 ? 'var(--green)' : 'var(--navy)'}">${v.done} / ${v.target}</span></div>
         <div class="bar${pct >= 100 ? ' bar--green' : ''}" role="img" aria-label="${v.done} of ${v.target} closures"><span style="inline-size:${Math.min(100, pct)}%"></span></div></section>`;
     }).join('');
     const closed = recCases().filter((c) => !isOpen(c)).sort((a, b) => b.closed.date.localeCompare(a.closed.date));
-    const body = `<div class="chips"><span class="tag tag--blue">SKT 2026</span><span class="tag">Selangor</span></div>
+    const body = `<div class="chips"><span class="tag tag--blue">SKT 2026</span><span class="tag">${isHQ() ? 'All states' : 'Selangor'}</span></div>
       <div class="list">${t}</div>
       <h2 class="h2">Closed cases</h2>
       <div class="list">${closed.map((c) => `<a class="case-card" href="#/case/${encodeURIComponent(c.id)}"><span class="case-card__top"><span class="case-card__ref">${esc(c.id)}</span>${pill(c.closed.reason, c.closed.reason === 'All posts filled' ? 'green' : '')}</span>
@@ -1396,6 +1424,11 @@
   const qrSvg = (value) => (window.QRCode ? window.QRCode.toString(value, { type: 'svg', margin: 1, color: { dark: '#13235b', light: '#ffffff' } }) : Promise.resolve(''));
   function letterBody(p) {
     const l = p.letter;
+    const tpl = db.papdConfig?.letterTemplates?.[l.type];
+    if (tpl) {
+      const vars = { employer: p.employer, address: p.company.address, papdRef: p.id, jobTitle: p.title, letterRef: l.ref, number: String(l.approved), postsAsked: String(p.posts), hiringType: p.hiring.toLowerCase(), date: fmtDate(l.date), destination: p.handoff?.target === 'FWCMS' ? 'FWCMS' : 'XpatGateway' };
+      return esc(tpl.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? `{${k}}`).split(/\n\n+/).slice(2).join(' ').replace(/\s+/g, ' ').trim());
+    }
     if (l.approved > 0) return `Your application to hire expatriate staff is supported. ${l.approved} of the ${plural(p.posts, 'post')} asked ${l.approved === 1 ? 'is' : 'are'} approved. Your case has been sent to ${esc(p.handoff?.target)}. Please continue your application there.`;
     return 'Your application to hire expatriate staff is not supported, because the post can be filled by local candidates. You can advertise the vacancy again on MYFutureJobs.';
   }
@@ -1439,7 +1472,7 @@
   function rkVisible() {
     const a = rkAccess();
     if (a === 'officer') return db.referrals.filter((r) => r.officer === session.user);
-    if (a === 'state') return db.referrals.filter((r) => D.OFFICERS[r.officer]?.state === 'Selangor');
+    if (a === 'state') return isHQ() ? db.referrals : db.referrals.filter((r) => D.OFFICERS[r.officer]?.state === 'Selangor');
     return [];
   }
   const rkInts = (refs) => { const ids = new Set(refs.map((r) => r.id)); return db.interventions.filter((i) => ids.has(i.referralId)); };
@@ -1533,7 +1566,8 @@
           <div class="details">${detail('Referrals', n.total)}${detail('Active', n.active)}${detail('Interventions', n.ints)}${detail('Placed', n.placed)}</div></section>`;
       }).join('')}</div><p class="field__hint">An intervention is one CV sent; a placement is a person with a complete return-to-work record. Placements are not added to the recruitment cases’ posts filled.</p>`;
     }
-    return layout({ top: topBack('Special Referrals', '#/home'), body: nav + body });
+    const reg = isHQ() ? `<button type="button" class="btn btn--primary" data-act="rk-register">Register Referral</button>` : '';
+    return layout({ top: topBack('Special Referrals', '#/home'), body: nav + body, footer: reg });
   };
 
   SCREENS.referral = (r) => {
@@ -1547,6 +1581,7 @@
       .map(([k, l]) => `<a role="tab" href="${base}/${k}" aria-selected="${k === tab}">${l}</a>`).join('');
     const head = `<div class="case-head"><p class="h1">${esc(x.name)}</p><p class="sub">${esc(officer(x.officer).name)} · received ${esc(fmtDate(x.receivedAt))} · ${rkAge(x)} days</p>
       <div class="chips">${rkPill(x.status)}${rkPill(x.urgency)}${rkPlaced(x) ? pill('Placed', 'green') : ''}</div><nav class="tabs" role="tablist" aria-label="Referral sections">${tabs}</nav></div>
+      ${isHQ() && ['Open', 'In progress'].includes(x.status) ? `<button type="button" class="btn btn--ghost btn--sm btn--block" data-act="rk-register" data-id="${esc(x.id)}">Edit or Reassign</button>` : ''}
       ${x.status === 'Pending closure' ? notice('amber', 'clock', rkAccess() === 'state' ? 'Closure proposed. Approve or return it under Closure.' : 'Closure proposed. The record is locked while your supervisor reviews it.') : ''}
       ${x.closure?.returnNote && x.status === 'In progress' ? notice('red', 'info', `Closure returned: ${esc(x.closure.returnNote)}`) : ''}`;
     const P = x.profile || {};
@@ -1585,7 +1620,7 @@
   const NZ_TONE = { Submitted: 'blue', 'Under review': 'amber', 'In action': 'amber', 'More information needed': 'red', Resolved: 'green' };
   function nzVisible() {
     if (session.dept !== 'recruitment') return [];
-    if (role() === 'sup') return db.inspections.filter((x) => x.reporter.state === 'Selangor');
+    if (role() === 'sup') return isHQ() ? db.inspections : db.inspections.filter((x) => x.reporter.state === 'Selangor');
     return db.inspections.filter((x) => x.raisedBy === session.user);
   }
   SCREENS.nz = (r) => {
@@ -1596,7 +1631,7 @@
     const q = ui.nzQuery.trim().toLowerCase();
     const list = all.filter((x) => (ui.nzFilter === 'all' || x.status === ui.nzFilter) && matches(q, x.id, x.title, x.unit, x.subcategory, x.reporter.name)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const fresh = all.filter((x) => x.status === 'Submitted').length; const done = all.filter((x) => x.status === 'Resolved').length;
-    const body = `<p class="sub">Naziran ES: report a problem with an employer, a jobseeker or the system, with evidence. ${role() === 'sup' ? 'You see the reports raised in Selangor.' : 'You see the reports you raised.'}</p>
+    const body = `<p class="sub">Naziran ES: report a problem with an employer, a jobseeker or the system, with evidence. ${role() === 'sup' ? (isHQ() ? 'You see the reports raised in every state.' : 'You see the reports raised in Selangor.') : 'You see the reports you raised.'}</p>
       <div class="stats">${stat('All reports', all.length, '', '', 'blue', 'description')}${stat('New', fresh, 'Waiting for review', '', 'amber', 'add_circle')}${stat('Being acted on', all.length - fresh - done, 'Under review or in action', '', 'neutral', 'autorenew')}${stat('Resolved', done, '', '', 'green', 'task_alt')}</div>
       <div class="search"><label class="search__box">${icon('search', 18)}<span class="sr-only">Search</span><input id="f-nz-search" type="search" data-input="nzQuery" value="${esc(ui.nzQuery)}" placeholder="Ticket, title or officer" autocomplete="off"></label></div>
       <div class="filters" role="group" aria-label="Filter by status">${[['all', 'All', all.length], ...NZ.STATUSES.map((s) => [s, s, all.filter((x) => x.status === s).length])].map(([k, l, c]) => `<button type="button" class="filter" data-act="nz-filter" data-f="${esc(k)}" aria-pressed="${ui.nzFilter === k}">${esc(l)} · ${c}</button>`).join('')}</div>
@@ -1643,8 +1678,8 @@
       <section class="card"><h2 class="card__title">Links to the Suspected Misconduct</h2>${x.links.length ? `<p class="field__hint">Shown as text only so they are not opened by accident.</p>${x.links.map((l) => `<p class="link-text">${esc(l)}</p>`).join('')}` : empty('No links given.')}</section>
       <section class="card"><h2 class="card__title">Reporter</h2><div class="details">${detail('Officer', x.reporter.name)}${detail('State', x.reporter.state)}${detail('E-mail', x.reporter.email, true)}${detail('District or office', x.reporter.district)}${detail('PERKESO phone', x.reporter.officePhone)}</div></section>
       <section class="card"><h2 class="card__title">Action History</h2><ul class="timeline">${x.history.map((h) => `<li><p class="timeline__when">${esc(fmtDM(h.at))}, ${esc(fmtTime(h.at))} · ${pill(h.status, NZ_TONE[h.status])}</p><p class="timeline__what"><b>${esc(h.by)}</b> — ${esc(h.text || h.note)}</p></li>`).join('')}</ul>
-        <p class="field__hint">The Naziran ES officer at HQ updates the action status on the web. You see the replies here.</p></section>`;
-    return layout({ top: topBack(x.id, '#/nz'), body });
+        <p class="field__hint">${isHQ() ? 'As the Naziran ES officer at HQ, you update the action status. The reporter sees your note.' : 'The Naziran ES officer at HQ updates the action status. You see the replies here.'}</p></section>`;
+    return layout({ top: topBack(x.id, '#/nz'), body, footer: isHQ() ? `<button type="button" class="btn btn--primary" data-act="nz-update" data-id="${esc(x.id)}">Update Action Status</button>` : '' });
   }
 
   // IndexedDB keeps the evidence files on this phone, apart from the demo data.
@@ -1721,6 +1756,9 @@
         ${stat('Closed', closed.length, `${cases.length ? Math.round((closed.length / cases.length) * 100) : 0}% of cases`, '#/basket?f=closed', 'green')}
         ${stat('Past SLA', late.length, 'Open cases over their SLA', '#/basket?f=sla', 'red')}</div>
       <section class="card"><h2 class="card__title">Cases by Category</h2>${bars(['PAPD', 'MyStep', 'Protégé', 'Normal'].map((k) => { const rows = cases.filter((c) => c.category === k); const l = rows.filter(pastSla).length; return { label: k, sub: `SLA ${D.SLA[k]} working days`, value: rows.length, text: `${rows.length}${l ? ` · ${l} late` : ''}`, href: `#/basket?cat=${encodeURIComponent(k)}` }; }))}</section>
+      ${!sup ? '' : (() => { const sts = [...new Set(cases.map((c) => c.state))].sort(); const row = (st) => { const rows = cases.filter((c) => c.state === st); return { st, rows, re: rows.filter((c) => c.group === 'RE').length, rs: rows.filter((c) => c.group === 'RS').length, late: rows.filter(pastSla).length }; };
+        return `<section class="card"><h2 class="card__title">Cases by State</h2>${bars(sts.map((st) => { const x = row(st); return { label: st, sub: x.late ? `${x.late} past SLA` : '', value: x.rows.length, tone: x.late ? 'red' : 'blue' }; }))}</section>
+        <section class="card"><h2 class="card__title">State Summary (RE / RS)</h2>${sts.map((st) => { const x = row(st); return `<div class="person"><span class="person__text"><span class="person__name" style="display:block">${esc(st)}</span><span class="person__meta">${plural(x.rows.length, 'case')} · RE ${x.re} · RS ${x.rs} · ${x.rows.reduce((n, c) => n + sentOf(c), 0)} sent · ${x.rows.filter((c) => c.status === 'Closed').length} closed</span></span>${x.late ? pill(`${x.late} past SLA`, 'red') : ''}</div>`; }).join('')}</section>`; })()}
       ${!sup ? '' : `<section class="card"><h2 class="card__title">Performance by Group</h2>${groups.map((g) => { const rows = cases.filter((c) => c.group === g); return `<div class="person"><span class="person__text"><span class="person__name" style="display:block">${g} officers · ${plural(rows.length, 'case')}</span>
         <span class="person__meta">${rows.reduce((n, c) => n + sentOf(c), 0)} candidates sent · <span class="text-green">${rows.filter((c) => c.status === 'Closed').length} closed</span> · <span class="text-red">${rows.filter(pastSla).length} past SLA</span></span></span></div>`; }).join('')}
         <p class="field__hint">Cases go to RE or RS by the salary limit set on the web.</p></section>`}
@@ -1808,7 +1846,7 @@
     form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
     form.querySelectorAll('.field__error[data-for]').forEach((el) => { el.hidden = true; });
     const result = sheetSubmit(new FormData(form), form);
-    if (result !== false) { closeSheet(); render(); }
+    if (result !== false) { auditSheet(); closeSheet(); render(); }
   });
   window.addEventListener('resize', () => { if (dlg.open) placeSheet(); });
   // clear-error-on-input: a fixed field loses its error message straight away.
@@ -2019,8 +2057,9 @@
   function efHtml(c, type, d, ro) {
     const L = EF_LBL[type];
     const canEditOfficer = role() === 'ro' || role() === 'sup';
+    const canEditEmployer = role() === 'emp';
     const dis = ro ? ' disabled' : '';
-    const disEmpDetails = !canEditOfficer || ro ? ' disabled' : '';
+    const disEmpDetails = !(canEditOfficer || canEditEmployer) || ro ? ' disabled' : '';
     const disOff = !canEditOfficer || ro ? ' disabled' : '';
     const pool = efCtx.pool;
     const opt = (v, l, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(l)}</option>`;
@@ -2043,7 +2082,7 @@
       ${L.nota ? notice('amber', 'info', esc(L.nota)) : ''}
       <hr class="efrm__sep">
       <div class="efrm__decl"><p class="efrm__decl-title">${esc(L.empDecl)}</p><p class="field__hint">${esc(L.empNote)}</p>
-        ${sigBox('ef-sig-emp', true, L.empDecl)}${plain(L.dName, 'empName', d.empName, 'text', disEmpDetails)}${plain(L.dPos, 'empPos', d.empPos, 'text', disEmpDetails)}${plain(L.dDate, 'empDate', d.empDate, 'date', disEmpDetails)}<div class="efrm__stamp">${esc(L.empStamp)}</div></div>
+        ${!canEditEmployer ? `<p class="field__hint">${esc(L.empNote)}</p>` : ''}${sigBox('ef-sig-emp', !canEditEmployer || ro, L.empDecl)}${plain(L.dName, 'empName', d.empName, 'text', disEmpDetails)}${plain(L.dPos, 'empPos', d.empPos, 'text', disEmpDetails)}${plain(L.dDate, 'empDate', d.empDate, 'date', disEmpDetails)}<div class="efrm__stamp">${esc(L.empStamp)}</div></div>
       <div class="efrm__decl"><p class="efrm__decl-title">${esc(L.offDecl)}</p>${!canEditOfficer ? `<p class="field__hint">${esc(L.offNote)}</p>` : ''}
         <div class="field"><label class="field__label" for="ef-offId">${esc(L.pickOff)}</label><select class="select" id="ef-offId" name="offId" data-change="ef-off"${disOff}>${opt('', '—', !d.offId)}${Object.entries(D.OFFICERS).map(([id, o]) => opt(id, `${o.name} (${o.group} · ${o.state})`, id === d.offId)).join('')}</select></div>
         ${sigBox('ef-sig-off', !canEditOfficer || ro, L.offDecl)}${plain(L.dName, 'offName', d.offName, 'text', disOff)}${plain(L.dPos, 'offPos', d.offPos, 'text', disOff)}${plain(L.dDate, 'offDate', d.offDate, 'date', disOff)}<div class="efrm__stamp">${esc(L.offStamp)}</div></div>
@@ -2181,7 +2220,7 @@
   document.addEventListener('pointerup', efEnd);
   document.addEventListener('pointercancel', efEnd);
 
-  const efCard = (c) => `<section class="card"><div class="card__head"><h2 class="card__title">HOR / BAT Endorsement</h2></div><p class="sub">No HOR or BAT has been submitted for this vacancy.</p>${isHandling(c) && isOpen(c) ? `<button type="button" class="btn btn--primary btn--block" data-act="add-endorsement" data-id="${esc(c.id)}">Add Endorsement</button>` : ''}</section>`;
+  const efCard = (c) => `<section class="card"><div class="card__head"><h2 class="card__title">HOR / BAT Endorsement</h2></div><p class="sub">No HOR or BAT has been submitted for this vacancy.</p>${(isHandling(c) || (role() === 'emp' && !c.vacancyCancelled)) && isOpen(c) ? `<button type="button" class="btn btn--primary btn--block" data-act="add-endorsement" data-id="${esc(c.id)}">Add Endorsement</button>` : ''}</section>`;
 
   // ---------- Actions ----------
   const log = (c, text) => c.activity.unshift({ at: nowISO(), by: me().name, text });
@@ -2247,7 +2286,7 @@
     'enter-dept': () => { session.dept = session.pick || me().access[0].dept; delete session.pick; resetUi(); saveSession(); go('#/home'); },
     'switch-dept': (el, e) => { e.preventDefault(); session.pick = session.dept; session.dept = null; saveSession(); go('#/dept'); },
     logout: () => confirmBox({ title: 'Log out?', text: 'You will need to sign in again to see your cases.', ok: 'Log out', tone: 'primary', ic: 'user' }, () => { session = null; saveSession(); resetUi(); go('#/signin'); }),
-    reset: () => confirmBox({ title: 'Reset demo data?', text: 'All cases, alerts and changes go back to the starting demo data.', ok: 'Reset', ic: 'reset' }, () => { db = D.seed(); save(); resetUi(); toast('Demo data reset.'); }),
+    reset: () => confirmBox({ title: 'Reset demo data?', text: 'All cases, alerts and changes go back to the starting demo data.', ok: 'Reset', ic: 'reset' }, () => { db = D.seed(); applyConfig(); save(); resetUi(); toast('Demo data reset.'); }),
     'toggle-notif': () => { db.settings.notifications = !db.settings.notifications; save(); render(); toast(`Notifications ${db.settings.notifications ? 'on' : 'off'}.`); },
     filter: (el) => { ui.filter = el.dataset.f; render(); },
     'alert-filter': (el) => { ui.alertFilter = el.dataset.f; render(); },
@@ -2374,15 +2413,16 @@
         return `<div class="card row row--between" style="padding:11px 12px"><div><p class="cand__name">${esc(x.name)}</p><p class="sub">${esc(x.education)} · ${esc(x.source)}</p></div>
           <div class="toggle" role="radiogroup" aria-label="Result for ${esc(x.name)}"><label class="hired"><input type="radio" name="r_${id}" value="Hired"><span>Hired</span></label><label class="rejected"><input type="radio" name="r_${id}" value="Rejected"><span>Rejected</span></label></div></div>`;
       }).join('');
-      openSheet(`${sheetHead('Record interview results', `Interview on ${esc(fmtDT(i.at))}. Recorded on the employer’s behalf after the reminder.`)}${rows}${errSlot('results')}
+      openSheet(`${sheetHead('Record interview results', role() === 'emp' ? `Interview on ${esc(fmtDT(i.at))}. Choose Hired or Rejected for each candidate.` : `Interview on ${esc(fmtDT(i.at))}. Recorded on the employer’s behalf after the reminder.`)}${rows}${errSlot('results')}
         ${i.proof ? '' : proofField(true)}${sheetFoot('Save results')}`, (fd, form) => {
         if (i.candidates.some((id) => !fd.get(`r_${id}`))) { const err = form.querySelector('[data-for="results"]'); err.textContent = 'Choose Hired or Rejected for every candidate.'; err.hidden = false; return false; }
         const file = fd.get('proof');
         if (file && file.size) { const err = checkProof(file); if (err) return fieldError(form, 'proof', err); i.proof = file.name; }
         i.candidates.forEach((id) => { const res = fd.get(`r_${id}`); i.results[id] = res; c.candidates.find((y) => y.id === id).result = res; });
-        i.resultsBy = `${me().name} (on the employer’s behalf)`;
+        i.resultsBy = role() === 'emp' ? me().name : `${me().name} (on the employer’s behalf)`;
         const hired = hiredCount(c);
-        log(c, `Recorded interview results on the employer’s behalf: ${hired} hired`);
+        log(c, role() === 'emp' ? `The employer recorded the interview results: ${hired} hired` : `Recorded interview results on the employer’s behalf: ${hired} hired`);
+        if (role() === 'emp' && D.USERS.some((u) => u.id === c.officer)) addAlert(c.officer, 'recruitment', 'case', 'The employer recorded interview results', `${c.id} · ${c.title} · ${hired} hired`, `#/case/${c.id}/interviews`, 'Cases');
         // SRS-RC-007 eligibility check, then SRS-RC-009 closure.
         if (hired >= c.posts) {
           c.status = 'Closed'; c.closed = { reason: 'All posts filled', date: nowISO(), filled: hired };
@@ -3097,6 +3137,7 @@
     const fn = ACTIONS[el.dataset.act];
     if (!fn) return;
     if (el.tagName === 'BUTTON' && el.type !== 'submit') e.preventDefault();
+    lastSheet = { act: el.dataset.act, id: el.dataset.id || el.dataset.case || '' };
     fn(el, e);
   });
   document.addEventListener('submit', (e) => {
@@ -3118,11 +3159,13 @@
     if (t.dataset.input === 'rkQuery') { ui.rkQuery = t.value; render(); }
     if (t.dataset.input === 'jsQuery') { ui.jsQuery = t.value; render(); }
     if (t.dataset.input === 'nzQuery') { ui.nzQuery = t.value; render(); }
+    if (t.dataset.input === 'auQuery') { ui.auQuery = t.value; render(); }
     if (t.dataset.input === 'alloc-salary') (ui.alloc ||= { salary: '7500', state: 'Selangor', result: '' }).salary = t.value;
   });
   document.addEventListener('change', (e) => {
     const t = e.target; const k = t.dataset.change;
     if (k === 'sup-officer') { ui.supOfficer = t.value; ui.risk = null; render(); }
+    if (k === 'hq-state') { ui.hqState = t.value; ui.supOfficer = 'all'; ui.risk = null; render(); }
     if (k === 'alloc-state') (ui.alloc ||= { salary: '7500', state: 'Selangor', result: '' }).state = t.value;
     if (k === 'cand-source') { const on = t.value === 'Jobseeker Management'; document.getElementById('cand-js').hidden = !on; }
     if (k === 'cand-js') { const j = db.jobseekerRecords.find((y) => y.id === t.value); const f = t.form; if (j) { f.name.value = j.name; f.phone.value = j.phone || ''; f.email.value = j.email || ''; f.education.value = toCandEdu(j.education); } }
@@ -3144,7 +3187,383 @@
       ACTIONS['focus-phone']();
     }
   });
-  window.addEventListener('storage', (e) => { if (e.key === DB_KEY) { db = loadDb(); render(); } });
+  window.addEventListener('storage', (e) => { if (e.key === DB_KEY) { db = loadDb(); applyConfig(); render(); } });
+
+  // ===================== Version 3: Employer, Supervisor (HQ) and the two System Administrators =====================
+  // Roles the web demo has that the first mobile demo left out. Same rules as the web, in the mobile design.
+  const isHQ = () => !!access()?.hq;
+  const empName = () => access()?.employer;
+  const PAPD_TITLES = ['Recommending', 'Certifying'];
+  const stateOfRecord = (rec) => db.cases.find((c) => c.id === rec)?.state || 'National';
+  const cfgLog = (area, setting, from, to) => db.changeLog.unshift({ id: `cl${Date.now()}`, area, at: nowISO(), by: me().name, setting, from: String(from), to: String(to) });
+
+  // ----- Audit trail: every saved change gets an entry with who, role, record and state (web: SRS-GN-001) -----
+  const AUDIT_NAME = {
+    'add-cand': 'Added candidate', 'send-cands': 'Sent candidates to the employer', 'record-results': 'Recorded interview results', 'upload-proof': 'Uploaded interview proof',
+    'return-form': 'Returned HOR / BAT to the employer', endorse: 'Endorsed HOR / BAT and sent to PAPD', reassign: 'Reassigned case(s)', 'reassign-rec': 'Reassigned the Recommending Officer',
+    'job-order': 'Added Job Order', 'edit-job-order': 'Edited Job Order', 'case-note': 'Added case note', 'send-resume': 'Sent resume', 'referral-result': 'Updated resume result',
+    'interview-action': 'Saved interview action', 'close-job-order': 'Closed Job Order', recommend: 'Submitted recommendation', certify: 'Certified and issued letter',
+    'emp-interview': 'Set interview', 'emp-cancel': 'Cancelled vacancy', 'add-endorsement': null, 'ef-choose': null, 'set-num': 'Changed a setting', 'set-sla': 'Changed an SLA duration',
+    'set-state': 'Saved a state rule', 'set-holiday': 'Saved a public holiday', 'psa-target': 'Changed the review target', 'psa-weights': 'Changed score weights', 'psa-rule': 'Saved an exemption rule',
+    'psa-template': 'Changed a letter template', 'off-edit': 'Updated a PAPD officer', 'rk-register': 'Registered special referral', 'rk-edit': 'Edited special referral', 'nz-update': 'Updated ES inspection action status',
+  };
+  let lastSheet = null;
+  function auditSheet() {
+    if (!lastSheet || !session || !me()) return;
+    const name = lastSheet.act in AUDIT_NAME ? AUDIT_NAME[lastSheet.act] : lastSheet.act.replace(/-/g, ' ').replace(/^./, (s) => s.toUpperCase());
+    if (name) db.audit.unshift({ id: `au${Date.now()}${Math.random().toString(36).slice(2, 5)}`, dept: session.dept, at: nowISO(), user: me().name, role: access().roleLabel, action: name, record: lastSheet.id || '—', state: stateOfRecord(lastSheet.id) });
+    lastSheet = null; save();
+  }
+
+  // ----- Employer: dashboard, vacancies and the vacancy page -----
+  const sentCands = (c) => c.candidates.filter((x) => x.sentAt);
+  const pendingIv = (c) => c.interviews.filter((i) => i.candidates.some((id) => !i.results[id]));
+  function homeEmployer() {
+    const mine = recCases();
+    const awaiting = mine.flatMap((c) => pendingIv(c).map((i) => ({ c, i })));
+    const body = `${chips(access().chips)}
+      <h2 class="h1" style="font-size:20px">Welcome, ${esc(empName())}</h2>
+      <p class="sub">Your vacancies, the candidates PERKESO has sent you, your interviews and your HOR / BAT forms.</p>
+      <div class="stats">
+        ${stat('Open vacancies', mine.filter(isOpen).length, '', '#/basket', '', 'work')}${stat('Candidates received', mine.reduce((n, c) => n + sentCands(c).length, 0), '', '', 'blue', 'group')}
+        ${stat('Interviews awaiting your result', awaiting.length, 'Record hired or rejected', '', 'amber', 'rate_review')}${stat('HOR / BAT forms', mine.filter((c) => c.form).length, '', '', '', 'description')}</div>
+      <h2 class="h2">Interviews awaiting your result</h2>
+      <div class="list">${awaiting.map(({ c, i }) => `<a class="case-card" href="#/vacancy/${encodeURIComponent(c.id)}/interviews"><span class="case-card__top"><span class="case-card__ref">${esc(c.id)}</span>${pill('Result pending', 'amber')}</span>
+        <p class="case-card__title">${esc(c.title)}</p><p class="case-card__meta">${esc(fmtDT(i.at))} · ${plural(i.candidates.length, 'candidate')} · ${esc(i.mode)}</p></a>`).join('') || empty('All interview results are recorded.')}</div>`;
+    return layout({ top: topHello(), body, nav: 'home' });
+  }
+  function basketEmployer() {
+    const q = ui.query.trim().toLowerCase();
+    const list = recCases().filter((c) => matches(q, c.id, c.title, c.vac)).sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)));
+    const body = `${searchBar('Vacancy title or ID')}<p class="sub">${plural(list.length, 'vacancy', 'vacancies')} · your own vacancies only</p>
+      <div class="list">${list.map((c) => `<a class="case-card" href="#/vacancy/${encodeURIComponent(c.id)}"><span class="case-card__top"><span class="case-card__ref">${esc(c.vac)}</span>${statusPill(c.status)}</span>
+        <p class="case-card__title">${esc(c.title)}</p><p class="case-card__meta">${c.id} · ${plural(c.posts, 'post')} requested · ${filledOf(c)} filled locally</p>
+        <p class="case-card__meta">${c.advertDays ?? 0} days advertised${c.windowClose ? ` · HOR / BAT window until ${esc(fmtDate(c.windowClose))}` : ''}</p></a>`).join('') || empty('No vacancies match.')}</div>`;
+    return layout({ top: topTitle('My Vacancies'), body, nav: 'basket' });
+  }
+  SCREENS.vacancy = (r) => {
+    const c = caseById(r.parts[1]);
+    if (role() !== 'emp' || !c || c.employer !== empName()) return noAccess(r.parts[1] || 'Vacancy', 'This vacancy is not one of yours.', '#/basket');
+    const TABS = [['candidates', 'Candidates'], ['interviews', 'Interviews'], ['horbat', 'HOR / BAT'], ['vacancy', 'Vacancy']];
+    const tab = TABS.some(([k]) => k === r.parts[2]) ? r.parts[2] : 'candidates';
+    const base = `#/vacancy/${encodeURIComponent(c.id)}`;
+    const head = `<div class="case-head"><p class="h1">${esc(c.title)}</p><p class="sub">${esc(c.vac)} · handled by ${esc(officer(c.officer).name)} (PERKESO ${esc(c.state)})</p>
+      <div class="chips">${statusPill(c.status)}${c.vacancyCancelled ? pill('Cancelled', 'red') : ''}</div>
+      <nav class="tabs" role="tablist" aria-label="Vacancy sections">${TABS.map(([k, l]) => `<a role="tab" href="${base}/${k}" aria-selected="${k === tab}">${l}</a>`).join('')}</nav></div>`;
+    let body = ''; let footer = '';
+    if (tab === 'candidates') {
+      const rows = sentCands(c);
+      body = `<p class="sub">The candidates PERKESO has sent you for this vacancy.</p><div class="list">${rows.map((x) => {
+        const st = x.result || (x.interview ? 'Interview set' : 'Not interviewed');
+        return `<section class="card"><div class="card__head"><p class="cand__name">${esc(x.name)}</p>${pill(st, x.result === 'Hired' ? 'green' : x.result === 'Rejected' ? 'red' : x.interview ? 'blue' : '')}</div>
+          <div class="details">${detail('Education', x.education)}${detail('Source', x.source)}${detail('Sent', fmtDate(x.sentAt))}${detail('Profile', x.profile === 'complete' ? 'Complete' : 'Not complete')}${detail('Phone', x.phone)}${detail('E-mail', x.email, true)}</div></section>`;
+      }).join('') || `<section class="card">${empty('No candidates have been sent yet.')}</section>`}</div>`;
+    } else if (tab === 'interviews') {
+      body = `<div class="list">${c.interviews.map((i) => {
+        const pending = i.candidates.some((id) => !i.results[id]);
+        return `<section class="card"><div class="row" style="gap:12px"><span class="alert__icon">${icon('calendar', 18)}</span><div><p class="h2">${esc(fmtDT(i.at))}</p><p class="sub">${esc(i.mode === 'Employer alone' ? 'You interview alone' : 'With the recruitment officer')} · ${plural(i.candidates.length, 'candidate')}</p></div></div>
+          ${i.candidates.map((id) => { const x = c.candidates.find((y) => y.id === id); const res = i.results[id]; return `<div class="row row--between"><span class="detail__value">${esc(x?.name)}</span>${res ? pill(res, res === 'Hired' ? 'green' : 'red') : pill('Result pending')}</div>`; }).join('')}
+          <div class="row row--between"><span class="field__label">Interview proof</span>${i.proof ? `<span class="file">${icon('file', 14)}${esc(i.proof)}</span>` : pill('Not uploaded', 'red')}</div>
+          ${pending && isOpen(c) ? `<button type="button" class="btn btn--primary btn--block" data-act="record-results" data-id="${esc(c.id)}" data-i="${i.id}">Record results</button>` : ''}</section>`;
+      }).join('') || `<section class="card">${empty('You have not set an interview yet.')}</section>`}</div>`;
+      if (isOpen(c) && !c.vacancyCancelled) footer = `<button type="button" class="btn btn--primary" data-act="emp-interview" data-id="${esc(c.id)}"${c.candidates.some((x) => x.sentAt && !x.interview) ? '' : ' disabled'}>Set Interview</button>`;
+    } else if (tab === 'horbat') {
+      const t = caseHorBat(c); body = t.body;
+    } else {
+      body = `<section class="card"><h2 class="card__title">Vacancy Details</h2><div class="details">${detail('Case reference', c.id)}${detail('Category', c.category)}${detail('Hiring type', c.hiring)}${detail('Salary', rm(c.salary))}
+          ${detail('Job location', c.state)}${detail('Posts requested', c.posts)}${detail('Filled locally', filledOf(c))}${detail('Days advertised', c.advertDays ?? 0)}${detail('Status', c.status)}${c.closed ? detail('Closing reason', c.closed.reason, true) : ''}</div></section>
+        <section class="card"><h2 class="card__title">Vacancy Status</h2>${isOpen(c) && !c.vacancyCancelled ? `<p class="sub">Cancel the vacancy if you no longer need these posts. PERKESO is told and the case is closed.</p>
+          <button type="button" class="btn btn--danger btn--block" data-act="emp-cancel" data-id="${esc(c.id)}">Cancel Vacancy</button>` : `<p class="sub">${c.vacancyCancelled ? 'This vacancy was cancelled.' : 'This vacancy is closed.'}</p>`}</section>`;
+    }
+    return layout({ top: topBack(c.id, '#/basket'), body: head + body, footer });
+  };
+
+  // ----- System Administrators: overview, settings, change log -----
+  function homeRsa() {
+    const s = db.config;
+    const body = `${chips(access().chips)}<h2 class="h1" style="font-size:20px">Recruitment Settings Overview</h2>
+      <p class="sub">The rules the Recruitment flows use. Changes apply to new cases from the time they are saved.</p>
+      <div class="stats">${stat('RE / RS salary limit', rm(s.reRsLimit), '', '#/settings', '', 'work')}${stat('SLA – PAPD (working days)', s.sla.PAPD, '', '#/settings', '', 'schedule')}
+        ${stat('Minimum advert days', s.minAdvertDays, '', '#/settings', '', 'description')}${stat('Minimum local candidates interviewed', s.minLocalInterviewed, '', '#/settings', '', 'group')}
+        ${stat('Change log entries', db.changeLog.filter((x) => x.area === 'Recruitment').length, '', '#/changelog', 'blue', 'fact_check')}</div>`;
+    return layout({ top: topHello(), body, nav: 'home' });
+  }
+  function homePsa() {
+    const p = db.papdConfig;
+    const body = `${chips(access().chips)}<h2 class="h1" style="font-size:20px">PAPD Settings Overview</h2>
+      <p class="sub">The rules the PAPD flow uses. Changes apply to new PAPD cases from the time they are saved.</p>
+      <div class="stats">${stat('Active exemption rules', p.exemptionRules.filter((x) => x.active).length, '', '#/settings', '', 'rule')}${stat('Score criteria', p.weights.length, `Weights add up to ${p.weights.reduce((n, w) => n + w[1], 0)}%`, '#/settings', '', 'fact_check')}
+        ${stat('Letter templates', Object.keys(p.letterTemplates).length, '', '#/settings', '', 'description')}${stat('Review target (working days)', p.reviewTargetDays, '', '#/settings', '', 'schedule')}
+        ${stat('Change log entries', db.changeLog.filter((x) => x.area === 'PAPD').length, '', '#/changelog', 'blue', 'fact_check')}</div>`;
+    return layout({ top: topHello(), body, nav: 'home' });
+  }
+  const setRow = (act, data, label, value, hint = '') => `<button type="button" class="menu__item" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}><span class="menu__label">${esc(label)}${hint ? `<small style="display:block;color:var(--muted);font-weight:400">${esc(hint)}</small>` : ''}</span><span class="menu__value">${esc(value)}</span>${icon('chev', 18)}</button>`;
+  const GENERAL = [['reRsLimit', 'RE / RS salary limit', 'RM', 'Salary above the limit goes to the RS group.', 1000], ['resultReminderDays', 'Interview result reminder', 'days', 'Days after the interview before the employer is reminded.', 0],
+    ['minAdvertDays', 'HOR / BAT opens after', 'advert days', 'Minimum advert days.', 0], ['submissionWindowDays', 'HOR / BAT submission window', 'days', 'Days after the advert ends to submit.', 0],
+    ['minLocalInterviewed', 'Minimum local candidates interviewed', 'candidates', 'With proof, before the HOR / BAT can open or be endorsed.', 0]];
+  const cfgVal = (key, unit) => (unit === 'RM' ? rm(db.config[key]) : `${db.config[key]} ${unit}`);
+  SCREENS.settings = () => {
+    if (role() === 'rsa') {
+      const s = db.config;
+      const body = `<p class="sub">Every change is saved with the date, time and your name, and the earlier value is kept. New values apply to new cases only.</p>
+        <h2 class="h2">General Values</h2><div class="menu">${GENERAL.map(([k, l, u, h]) => setRow('set-num', { k }, l, cfgVal(k, u), h)).join('')}</div>
+        <h2 class="h2">SLA Duration by Category</h2><div class="menu">${Object.keys(s.sla).map((k) => setRow('set-sla', { k }, k, `${s.sla[k]} working days`)).join('')}</div>
+        <div class="row row--between"><h2 class="h2">State Rules</h2><button type="button" class="link-btn" data-act="set-state">Add state rule</button></div>
+        <div class="menu">${s.stateRules.map((r) => setRow('set-state', { k: r.state }, r.state, `Limit ${r.basketLimit}`, `Paired with ${r.pairedState} · ${r.assignByIndustry ? 'by industry (MSIC)' : 'round robin'} · weekend ${r.weekend}`)).join('')}</div>
+        <div class="row row--between"><h2 class="h2">Working Calendar – Public Holidays</h2><button type="button" class="link-btn" data-act="set-holiday">Add holiday</button></div>
+        <div class="menu">${[...s.holidays].sort((a, b) => a.date.localeCompare(b.date)).map((h) => setRow('set-holiday', { k: h.id }, h.name, fmtDate(h.date), h.state)).join('')}</div>
+        <p class="field__hint">Skipped officer statuses in round robin: ${esc(s.skippedStatuses.join(', '))}. No setting can be deleted; change its value instead.</p>`;
+      return layout({ top: topTitle('Recruitment Settings'), body, nav: 'settings' });
+    }
+    if (role() !== 'psa') return SCREENS.home();
+    const p = db.papdConfig;
+    const body = `<p class="sub">Every change is saved with the date, time and your name, and the earlier value is kept. New values apply to new PAPD cases only; cases in progress are not re-scored.</p>
+      <div class="row row--between"><h2 class="h2">Exemption Rules</h2><button type="button" class="link-btn" data-act="psa-rule">Add rule</button></div>
+      <div class="menu">${p.exemptionRules.map((x) => setRow('psa-rule', { k: x.id }, x.name, x.active ? 'Active' : 'Inactive', x.kind === 'languageNotIn' ? `Exempt when the post needs a language other than: ${x.value}` : `Exempt when the salary is ${rm(x.value)} or more`)).join('')}</div>
+      <div class="row row--between"><h2 class="h2">Score Criteria and Weights</h2><button type="button" class="link-btn" data-act="psa-weights">Edit weights</button></div>
+      <div class="card people" style="padding-block:4px">${p.weights.map(([l, w]) => `<div class="person"><span class="person__text"><span class="person__name">${esc(l)}</span></span><b>${w}%</b></div>`).join('')}</div>
+      <p class="field__hint">Weights add up to ${p.weights.reduce((n, w) => n + w[1], 0)}%.</p>
+      <h2 class="h2">Letter Templates</h2><div class="menu">${Object.keys(p.letterTemplates).map((k) => setRow('psa-template', { k }, k, 'Edit', p.letterTemplates[k].replace(/\s+/g, ' ').slice(0, 70) + '…')).join('')}</div>
+      <h2 class="h2">Review Target</h2><div class="menu">${setRow('psa-target', {}, 'Working days per stage', `${p.reviewTargetDays} working days`, 'Before a case is flagged past the review target.')}</div>`;
+    return layout({ top: topTitle('PAPD Settings'), body, nav: 'settings' });
+  };
+  SCREENS.changelog = () => {
+    const area = role() === 'psa' ? 'PAPD' : 'Recruitment';
+    if (!['rsa', 'psa'].includes(role())) return SCREENS.home();
+    const list = db.changeLog.filter((x) => x.area === area).sort((a, b) => b.at.localeCompare(a.at));
+    const body = `<p class="sub">Every saved change with who made it, when, and the earlier and new values.</p><div class="list">${list.map((x) => `<section class="card"><div class="card__head"><p class="h2" style="margin:0">${esc(x.setting)}</p></div>
+      <p class="sub">${esc(fmtDT(x.at))} · ${esc(x.by)}</p><div class="details">${detail('Earlier value', x.from, true)}${detail('New value', x.to, true)}</div></section>`).join('') || empty('No changes yet.')}</div>`;
+    return layout({ top: topTitle(`${area} Change Log`), body, nav: 'changelog' });
+  };
+  SCREENS.audit = () => {
+    const r = role();
+    if (!['rsa', 'psa', 'admin', 'sup'].includes(r)) return SCREENS.home();
+    const q = (ui.auQuery || '').trim().toLowerCase();
+    let list = db.audit.filter((x) => x.dept === session.dept);
+    if (r === 'sup' && !isHQ()) list = list.filter((x) => x.state === 'Selangor');
+    list = list.filter((x) => matches(q, x.user, x.action, x.record, x.role)).sort((a, b) => b.at.localeCompare(a.at));
+    const body = `<div class="search"><label class="search__box">${icon('search', 18)}<span class="sr-only">Search</span><input id="f-au" type="search" data-input="auQuery" value="${esc(ui.auQuery || '')}" placeholder="User, action or record" autocomplete="off"></label></div>
+      <p class="sub">Every ${session.dept === 'papd' ? 'PAPD' : 'Recruitment'} change, with who made it, their role, the record and the state. ${plural(list.length, 'entry', 'entries')}.</p>
+      <div class="list">${list.map((x) => `<section class="card"><div class="card__head"><p class="h2" style="margin:0">${esc(x.action)}</p><span class="case-card__ref">${esc(x.record)}</span></div>
+        <p class="sub">${esc(x.user)} · ${esc(x.role)}</p><p class="sub">${esc(fmtDT(x.at))} · ${esc(x.state)}</p></section>`).join('') || empty('No entries match.')}</div>`;
+    const back = ['rsa', 'psa'].includes(r) ? null : '#/home';
+    return layout({ top: back ? topBack('Audit Trail', back) : topTitle('Audit Trail'), body, nav: back ? '' : 'audit' });
+  };
+  SCREENS.officers = () => {
+    if (role() !== 'admin') return SCREENS.home();
+    const load = (k) => db.papd.filter((p) => (p.stage === 'To recommend' && p.rec === k) || (p.stage === 'To certify' && p.cert === k)).length;
+    const body = `<p class="sub">Officers, their title, area and leave. Round robin skips officers on leave, and reassignment shows each officer’s workload.</p>
+      <div class="list">${Object.entries(db.papdOfficers).map(([k, o]) => `<button type="button" class="card person" style="text-align:start;width:100%" data-act="off-edit" data-id="${k}"><span class="avatar avatar--sm${o.leave ? ' avatar--grey' : ''}">${esc(o.initials)}</span>
+        <span class="person__text"><span class="person__name" style="display:block">${esc(o.name)}</span><span class="person__meta">${esc(o.title)} · ${esc(o.area)} · ${load(k)} open${o.leave ? ` · leave ${esc(fmtDate(o.leaveFrom))} – ${esc(fmtDate(o.leaveTo))}` : ''}</span></span>
+        ${o.leave ? pill('On leave', 'amber') : pill('Available', 'green')}</button>`).join('')}</div>
+      <p class="field__hint">Officers are added in user management; here you can change their title, area and leave. No officer can be deleted.</p>`;
+    return layout({ top: topBack('PAPD Officer List', '#/home'), body });
+  };
+
+  // ----- Actions for the new roles -----
+  const dateInp = (name, label, value, extra = '') => inp(name, label, value, 'date', extra);
+  const JOB_STATE_LIST = ['Selangor', 'Kuala Lumpur', 'Negeri Sembilan', 'Perak', 'Johor', 'Pulau Pinang', 'Kedah', 'Melaka', 'Sabah', 'Sarawak'];
+  function valueSheet(title, hint, unit, value, min, onSave) {
+    openSheet(`${sheetHead(title, esc(hint))}${inp('v', `New value (${unit})`, value, 'number', `min="${min}" step="1" inputmode="numeric"`)}<p class="field__hint" style="margin-block-start:-4px">Current value: ${value}. The earlier value is kept in the change log.</p>${sheetFoot('Save with Change Log')}`, (fd, form) => {
+      const v = Number(fd.get('v'));
+      if (!Number.isInteger(v) || v < min) return fieldError(form, 'v', `Enter a whole number of ${min} or more.`);
+      if (v !== value) onSave(v);
+      return true;
+    });
+  }
+  Object.assign(ACTIONS, {
+    'set-num': (el) => {
+      const g = GENERAL.find((x) => x[0] === el.dataset.k); if (!g || role() !== 'rsa') return;
+      const old = db.config[g[0]];
+      valueSheet(`Edit ${g[1]}`, g[3], g[2], old, g[4], (v) => { cfgLog('Recruitment', g[1], g[2] === 'RM' ? rm(old) : old, g[2] === 'RM' ? rm(v) : v); db.config[g[0]] = v; applyConfig(); save(); toast('Saved and logged.'); });
+    },
+    'set-sla': (el) => {
+      const k = el.dataset.k; if (!(k in db.config.sla) || role() !== 'rsa') return;
+      const old = db.config.sla[k];
+      valueSheet(`Edit SLA – ${k}`, 'Working days allowed before a case is flagged past SLA.', 'working days', old, 1, (v) => { cfgLog('Recruitment', `SLA duration – ${k}`, `${old} working days`, `${v} working days`); db.config.sla[k] = v; applyConfig(); save(); toast('Saved and logged.'); });
+    },
+    'set-state': (el) => {
+      if (role() !== 'rsa') return;
+      const old = db.config.stateRules.find((x) => x.state === el.dataset.k); const x = old || { state: '', basketLimit: 100, pairedState: '', assignByIndustry: false, weekend: 'Saturday, Sunday' };
+      openSheet(`${sheetHead(old ? `Edit state rule – ${old.state}` : 'Add state rule', 'Applies to cases received after you save.')}
+        ${old ? `<div class="field"><span class="field__label">State</span><p class="detail__value">${esc(x.state)}</p></div>` : selectField('state', 'State', [['', 'Select…'], ...JOB_STATE_LIST.filter((s) => !db.config.stateRules.some((r) => r.state === s))], '')}
+        ${inp('limit', 'Work basket limit', x.basketLimit, 'number', 'min="1" step="1" inputmode="numeric"')}${selectField('paired', 'Paired state', [['', 'Select…'], ...JOB_STATE_LIST.filter((s) => s !== x.state)], x.pairedState)}
+        ${selectField('mode', 'Assignment', [['rr', 'Round robin'], ['msic', 'By industry (MSIC)']], x.assignByIndustry ? 'msic' : 'rr')}${selectField('weekend', 'Weekend', ['Saturday, Sunday', 'Friday, Saturday'], x.weekend)}
+        ${sheetFoot('Save with Change Log')}`, (fd, form) => {
+        const state = old ? old.state : String(fd.get('state') || ''); const limit = Number(fd.get('limit'));
+        if (!state) return fieldError(form, 'state', 'Choose the state.');
+        if (!Number.isInteger(limit) || limit < 1) return fieldError(form, 'limit', 'Enter a limit of 1 or more.');
+        if (!fd.get('paired')) return fieldError(form, 'paired', 'Choose the paired state.');
+        const n = { state, basketLimit: limit, pairedState: String(fd.get('paired')), assignByIndustry: fd.get('mode') === 'msic', weekend: String(fd.get('weekend')) };
+        const show = (r) => (r ? `limit ${r.basketLimit}, paired ${r.pairedState}, ${r.assignByIndustry ? 'by industry' : 'round robin'}, weekend ${r.weekend}` : '—');
+        cfgLog('Recruitment', `State rule – ${state}`, show(old), show(n));
+        if (old) Object.assign(old, n); else db.config.stateRules.push(n);
+        save(); toast('Saved and logged.');
+      });
+    },
+    'set-holiday': (el) => {
+      if (role() !== 'rsa') return;
+      const old = db.config.holidays.find((h) => h.id === el.dataset.k); const h = old || { date: '', name: '', state: 'All states' };
+      openSheet(`${sheetHead(old ? `Edit ${old.name}` : 'Add public holiday', 'Skipped when ageing is counted in working days.')}
+        ${dateInp('date', 'Date', h.date)}${inp('name', 'Holiday name', h.name, 'text', 'maxlength="80"')}${selectField('state', 'Applies to', ['All states', ...JOB_STATE_LIST], h.state)}${sheetFoot('Save with Change Log')}`, (fd, form) => {
+        const date = String(fd.get('date') || ''); const name = String(fd.get('name') || '').trim();
+        if (!date) return fieldError(form, 'date', 'Choose the date.');
+        if (!name) return fieldError(form, 'name', 'Enter the holiday name.');
+        const n = { id: old?.id || `h${Date.now()}`, date, name, state: String(fd.get('state')) };
+        const show = (x) => (x ? `${fmtDate(x.date)} ${x.name} (${x.state})` : '—');
+        cfgLog('Recruitment', `Public holiday – ${name}`, show(old), show(n));
+        if (old) Object.assign(old, n); else db.config.holidays.push(n);
+        save(); toast('Saved and logged.');
+      });
+    },
+    'psa-target': () => {
+      if (role() !== 'psa') return;
+      const old = db.papdConfig.reviewTargetDays;
+      valueSheet('Edit review target', 'Working days per stage before a case is flagged past the review target.', 'working days', old, 1, (v) => { cfgLog('PAPD', 'Review target', `${old} working days`, `${v} working days`); db.papdConfig.reviewTargetDays = v; applyConfig(); save(); toast('Saved and logged.'); });
+    },
+    'psa-weights': () => {
+      if (role() !== 'psa') return;
+      const w = db.papdConfig.weights;
+      openSheet(`${sheetHead('Edit score weights', 'The weights must add up to 100%. Cases already received keep their score.')}
+        ${w.map(([l, v], i) => inp(`w${i}`, `${esc(l)} (%)`, v, 'number', 'min="0" max="100" step="1" inputmode="numeric"')).join('')}${errSlot('sum')}${sheetFoot('Save with Change Log')}`, (fd, form) => {
+        const vals = w.map((_, i) => Number(fd.get(`w${i}`)));
+        if (vals.some((v) => !Number.isInteger(v) || v < 0 || v > 100)) return fieldError(form, 'w0', 'Every weight must be a whole number from 0 to 100.');
+        const sum = vals.reduce((a, b) => a + b, 0);
+        if (sum !== 100) { const e = form.querySelector('[data-for="sum"]'); e.textContent = `The weights add up to ${sum}%. They must add up to 100%.`; e.hidden = false; return false; }
+        const show = (arr) => arr.map(([l, v]) => `${l.replace('Company job losses (LOE)', 'LOE')} ${v}%`).join(', ');
+        const next = w.map(([l], i) => [l, vals[i]]);
+        cfgLog('PAPD', 'Score weights', show(w), show(next)); db.papdConfig.weights = next; applyConfig(); save(); toast('Saved and logged.');
+      });
+    },
+    'psa-rule': (el) => {
+      if (role() !== 'psa') return;
+      const old = db.papdConfig.exemptionRules.find((x) => x.id === el.dataset.k); const x = old || { name: '', kind: 'languageNotIn', value: '', active: true };
+      openSheet(`${sheetHead(old ? `Edit ${old.name}` : 'Add exemption rule', 'Applies to cases received after you save.')}
+        ${inp('name', 'Rule name', x.name, 'text', 'maxlength="80"')}${selectField('kind', 'Condition', [['languageNotIn', 'Post needs a language other than…'], ['salaryAtLeast', 'Salary is at least…']], x.kind)}
+        ${inp('value', 'Value', x.value, 'text', 'maxlength="120"')}<p class="field__hint" style="margin-block-start:-4px">Languages separated by commas, or the salary in RM.</p>${selectField('active', 'Status', [['yes', 'Active'], ['no', 'Inactive']], x.active ? 'yes' : 'no')}
+        ${sheetFoot('Save with Change Log')}`, (fd, form) => {
+        const name = String(fd.get('name') || '').trim(); const value = String(fd.get('value') || '').trim(); const kind = String(fd.get('kind'));
+        if (!name) return fieldError(form, 'name', 'Enter the rule name.');
+        if (!value) return fieldError(form, 'value', 'Enter the value.');
+        if (kind === 'salaryAtLeast' && !(Number(value) > 0)) return fieldError(form, 'value', 'Enter the salary as a number.');
+        const n = { id: old?.id || `x${Date.now()}`, name, kind, value, active: fd.get('active') === 'yes' };
+        const show = (r) => (r ? `${r.kind === 'languageNotIn' ? `languages other than ${r.value}` : `salary ${rm(r.value)} or more`} (${r.active ? 'active' : 'inactive'})` : '—');
+        cfgLog('PAPD', `Exemption rule – ${name}`, show(old), show(n));
+        if (old) Object.assign(old, n); else db.papdConfig.exemptionRules.push(n);
+        save(); toast('Saved and logged.');
+      });
+    },
+    'psa-template': (el) => {
+      if (role() !== 'psa') return;
+      const k = el.dataset.k; const t = db.papdConfig.letterTemplates[k]; if (t === undefined) return;
+      openSheet(`${sheetHead(`Edit the ${k} template`, 'Placeholders in braces, such as {employer} and {papdRef}, are filled in from the case when the letter is issued.')}
+        <div class="field"><label class="field__label" for="f-text">Wording</label><textarea class="textarea" id="f-text" name="text" rows="12" maxlength="3000">${esc(t)}</textarea>${errSlot('text')}</div>${sheetFoot('Save with Change Log')}`, (fd, form) => {
+        const text = String(fd.get('text') || '').trim();
+        if (text.length < 40) return fieldError(form, 'text', 'The letter needs at least 40 characters.');
+        if (text !== t) { cfgLog('PAPD', `Letter template – ${k}`, 'Earlier wording kept', 'Wording changed'); db.papdConfig.letterTemplates[k] = text; applyConfig(); }
+        save(); toast('Saved and logged.');
+      });
+    },
+    'off-edit': (el) => {
+      if (role() !== 'admin') return;
+      const k = el.dataset.id; const o = db.papdOfficers[k]; if (!o) return;
+      openSheet(`${sheetHead(`Edit ${o.name}`, `Updated by ${esc(me().name)}`)}
+        ${selectField('title', 'Officer title', PAPD_TITLES, o.title)}${inp('area', 'Area', o.area, 'text', 'maxlength="40"')}${dateInp('from', 'Leave from (optional)', o.leaveFrom || '')}${dateInp('to', 'Leave to (optional)', o.leaveTo || '')}
+        <p class="field__hint">Round robin skips an officer while they are on leave.</p>${sheetFoot('Save')}`, (fd, form) => {
+        const area = String(fd.get('area') || '').trim(); const from = String(fd.get('from') || ''); const to = String(fd.get('to') || '');
+        if (!area) return fieldError(form, 'area', 'Enter the area.');
+        if (!!from !== !!to) return fieldError(form, from ? 'to' : 'from', 'Enter both leave dates, or neither.');
+        if (from && to < from) return fieldError(form, 'to', 'The leave cannot end before it starts.');
+        Object.assign(o, { title: String(fd.get('title')), area, leaveFrom: from, leaveTo: to, leave: to ? `until ${fmtDate(to)}` : '' });
+        applyConfig(); save(); toast('Officer updated.');
+      });
+    },
+    'emp-interview': (el) => {
+      const c = caseById(el.dataset.id); if (!c || role() !== 'emp' || c.employer !== empName() || !isOpen(c)) return;
+      const cands = c.candidates.filter((x) => x.sentAt && !x.interview);
+      if (!cands.length) { toast('Every candidate sent to you already has an interview.'); return; }
+      openSheet(`${sheetHead('Set Interview', `${esc(c.title)} · ${esc(c.id)}`)}
+        ${inp('at', 'Interview date and time', '', 'datetime-local')}${selectField('mode', 'Mode', ['Employer alone', 'With recruitment officer'], 'Employer alone')}
+        <div class="field"><span class="field__label">Candidates</span>${cands.map((x) => `<label class="check-row"><input type="checkbox" name="cand" value="${x.id}" checked> <span>${esc(x.name)}</span></label>`).join('')}${errSlot('cand')}</div>
+        ${sheetFoot('Set Interview')}`, (fd, form) => {
+        const at = String(fd.get('at') || ''); const ids = fd.getAll('cand');
+        if (!at) return fieldError(form, 'at', 'Choose the interview date and time.');
+        if (!ids.length) { const e = form.querySelector('[data-for="cand"]'); e.textContent = 'Choose at least one candidate.'; e.hidden = false; return false; }
+        const id = `i${c.interviews.length + 1}`;
+        c.interviews.push({ id, at, mode: String(fd.get('mode')), candidates: ids, reminderAt: null, proof: null, results: {} });
+        ids.forEach((cid) => { c.candidates.find((x) => x.id === cid).interview = id; });
+        c.status = 'Waiting for interview result';
+        log(c, `Interview set for ${fmtDT(at)} with ${plural(ids.length, 'candidate')}`);
+        if (D.USERS.some((u) => u.id === c.officer)) addAlert(c.officer, 'recruitment', 'case', 'The employer set an interview', `${c.id} · ${c.title} · ${fmtDM(at)}`, `#/case/${c.id}/interviews`, 'Cases');
+        save(); toast('Interview set.');
+      });
+    },
+    'emp-cancel': (el) => {
+      const c = caseById(el.dataset.id); if (!c || role() !== 'emp' || c.employer !== empName() || !isOpen(c)) return;
+      openSheet(`${sheetHead('Cancel this vacancy?', `${esc(c.title)} · ${esc(c.id)}. PERKESO is told and the case is closed.`)}
+        <div class="field"><label class="field__label" for="f-reason">Reason</label><textarea class="textarea" id="f-reason" name="reason" maxlength="500"></textarea>${errSlot('reason')}</div>${sheetFoot('Cancel Vacancy', 'danger')}`, (fd, form) => {
+        const reason = String(fd.get('reason') || '').trim();
+        if (!reason) return fieldError(form, 'reason', 'Enter why you are cancelling the vacancy.');
+        c.status = 'Closed'; c.vacancyCancelled = true; c.closed = { reason: `Vacancy cancelled by the employer: ${reason}`, date: nowISO(), filled: filledOf(c) };
+        log(c, `The employer cancelled the vacancy: ${reason}`);
+        if (D.USERS.some((u) => u.id === c.officer)) addAlert(c.officer, 'recruitment', 'case', 'Vacancy cancelled by the employer', `${c.id} · ${c.title}`, `#/case/${c.id}`, 'Cases');
+        save(); toast('Vacancy cancelled.');
+      });
+    },
+    'rk-register': (el) => rkRegister(el.dataset.id),
+    'nz-update': (el) => {
+      const x = db.inspections.find((y) => y.id === el.dataset.id); if (!x || !isHQ()) return;
+      openSheet(`${sheetHead('Update the action status', `${esc(x.id)} · ${esc(x.title)}`)}${selectField('status', 'Status', NZ.STATUSES, x.status)}
+        <div class="field"><label class="field__label" for="f-note">Action note or reply</label><textarea class="textarea" id="f-note" name="note" rows="4" maxlength="2000"></textarea>${errSlot('note')}<p class="field__hint">The reporter sees this note.</p></div>${sheetFoot('Save Action')}`, (fd, form) => {
+        const note = String(fd.get('note') || '').trim();
+        if (note.length < 3) return fieldError(form, 'note', 'Enter a note.');
+        const status = String(fd.get('status'));
+        x.status = status; x.updatedAt = nowISO(); x.history.push({ at: nowISO(), by: me().name, status, note });
+        if (D.USERS.some((u) => u.id === x.raisedBy)) addAlert(x.raisedBy, 'recruitment', 'case', `ES inspection ${x.id}: ${status}`, note.slice(0, 80), `#/nz/${x.id}`, 'Cases');
+        save(); toast('Action saved.');
+      });
+    },
+  });
+
+  /** HQ registers a special referral and assigns an RS officer; the same sheet edits or reassigns an active one. */
+  function rkRegister(id) {
+    if (!isHQ()) return;
+    const r = id ? db.referrals.find((x) => x.id === id) : null; if (id && !r) return;
+    const rs = Object.keys(D.OFFICERS).filter((k) => D.OFFICERS[k].group === 'RS' && (!D.OFFICERS[k].leave || k === r?.officer));
+    const f = r || { name: '', ic: '', phone: '', email: '', receivedAt: nowISO().slice(0, 10), category: RK.CATEGORIES[0], urgency: 'Normal', officer: '', employmentStatus: 'Unemployed', carumanAssist: '', motivation: '', mfjStatus: '' };
+    const sel = (name, label, list, v) => selectField(name, label, list, v);
+    openSheet(`${sheetHead(r ? `Edit ${r.id}` : 'Register special referral', 'Set by HQ. The RS officer updates profiling and interventions.')}
+      ${inp('name', 'Full name', f.name, 'text', 'maxlength="80"')}${inp('ic', 'IC number', f.ic, 'text', 'inputmode="numeric" data-digits maxlength="12"')}<p class="field__hint" style="margin-block-start:-4px">12 digits</p>
+      ${inp('phone', 'Phone (optional)', f.phone, 'tel')}${inp('email', 'E-mail (optional)', f.email, 'email')}${dateInp('receivedAt', 'Date received', f.receivedAt, `max="${nowISO().slice(0, 10)}"`)}
+      ${sel('category', 'Category', RK.CATEGORIES, f.category)}${sel('urgency', 'Urgency', ['Normal', 'High', 'Critical'], f.urgency)}
+      ${sel('officer', 'Assigned RS officer', [['', 'Select…'], ...rs.map((k) => [k, `${D.OFFICERS[k].name} · ${D.OFFICERS[k].state} · ${db.referrals.filter((x) => x.officer === k && rkActive(x)).length} active`])], f.officer)}
+      ${sel('employmentStatus', 'Employment status', ['Unemployed', 'Retrenched', 'Employed', 'Self-employed'], f.employmentStatus)}
+      ${sel('carumanAssist', 'Caruman Assist (optional)', [['', '—'], 'Yes', 'No'], f.carumanAssist)}${sel('motivation', 'Motivation stage (optional)', [['', '—'], 'Low', 'Medium', 'High'], f.motivation)}
+      ${sel('mfjStatus', 'MYFutureJobs status (optional)', [['', '—'], 'Active', 'Inactive', 'Not registered'], f.mfjStatus)}${sheetFoot(r ? 'Save' : 'Register')}`, (fd, form) => {
+      const ic = String(fd.get('ic') || '').replace(/\D/g, ''); const name = String(fd.get('name') || '').trim();
+      if (!name) return fieldError(form, 'name', 'Enter the person’s name.');
+      if (ic.length !== 12) return fieldError(form, 'ic', 'Enter the 12-digit IC number.');
+      if (db.referrals.some((x) => x.id !== r?.id && x.ic === ic)) return fieldError(form, 'ic', 'This person already has a special referral. Open the existing record instead.');
+      if (!fd.get('receivedAt')) return fieldError(form, 'receivedAt', 'Choose the date received.');
+      if (!fd.get('officer')) return fieldError(form, 'officer', 'Choose an RS officer.');
+      const v = { name, ic, phone: String(fd.get('phone') || ''), email: String(fd.get('email') || ''), receivedAt: String(fd.get('receivedAt')), category: String(fd.get('category')), urgency: String(fd.get('urgency')),
+        officer: String(fd.get('officer')), employmentStatus: String(fd.get('employmentStatus')), carumanAssist: String(fd.get('carumanAssist') || ''), motivation: String(fd.get('motivation') || ''), mfjStatus: String(fd.get('mfjStatus') || '') };
+      const to = D.OFFICERS[v.officer].name;
+      if (r) {
+        const moved = r.officer !== v.officer;
+        Object.assign(r, v); r.activity.unshift({ at: nowISO(), by: me().name, text: moved ? `Reassigned to ${to}` : 'Updated the referral record' });
+        toast(moved ? `Reassigned to ${to}.` : 'Referral updated.');
+      } else {
+        const year = v.receivedAt.slice(0, 4);
+        const n = Math.max(0, ...db.referrals.filter((x) => x.id.includes(`-${year}-`)).map((x) => Number(x.id.slice(-3)))) + 1;
+        const nid = `RK-${year}-${String(n).padStart(3, '0')}`;
+        db.referrals.push({ ...v, id: nid, status: 'Open', remarks: '', profile: {}, activity: [{ at: nowISO(), by: me().name, text: `Registered and assigned to ${to}` }] });
+        if (D.USERS.some((u) => u.id === v.officer)) addAlert(v.officer, 'recruitment', 'people', 'New special referral assigned to you', `${nid} · ${name}`, `#/referral/${nid}`, 'Cases');
+        lastSheet = { act: 'rk-register', id: nid }; toast(`Registered as ${nid}.`);
+      }
+      save();
+    }, { tall: true });
+  }
 
   // About panel (desktop only): quick sign-in for showcasing.
   document.getElementById('about-users').innerHTML = D.USERS.map((u) => `<li><button type="button" class="about__user" data-act="use-account" data-id="${u.id}"><strong>${esc(u.name)}</strong><span>${esc(u.access.map((a) => a.roleLabel).join(' · '))}</span></button></li>`).join('');

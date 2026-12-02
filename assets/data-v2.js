@@ -67,6 +67,7 @@
 
   const base = D.seed;
   D.seed = function seedV2() {
+    seq = 500; cand = 0; form = 900; // the same demo data every time, also after "Reset demo data"
     const db = base();
     contactDetails(db);
     raiseMinimums(db);
