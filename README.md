@@ -48,7 +48,7 @@ Added from PERKESO Report Card V2.5, as in the web demo's version 2:
 - **Home charts:** two donuts (cases by SLA position, closed cases against SLA), SLA risk bars by officer (supervisor) or category (officer) whose parts filter a priority list, a candidate funnel, posts filled by category, monthly activity, and charts for Jobseeker Management, Special Referrals, ES Inspection and PAPD. Each chart has **View the numbers**. Charts are drawn with plain SVG and CSS, so there is still no library to load.
 - **PAPD home charts (as on the web):** the Admin Officer sees two donuts, review target risk bars by officer that filter a priority list, a PAPD funnel, posts by employer, progress over two weeks, letters by result and working days per stage. Recommending and Certifying Officers see two donuts, their waiting cases against the review target, a funnel and posts by outcome.
 - **Job orders:** **＋ Add Job Order** in the work basket, and **Edit Job Order** on the case. The case shows the ASSIST code and job order source (sample values) and the number of profiles sent.
-- **Case page:** new **Profile Referral** tab (Send Resume from Jobseeker Management, eligibility checks, experience and expected salary, result and placement proof), an **Interview Action** card on the Interviews tab, case notes with a previous notes list, special referral CVs for the vacancy, and a **Closure** tab with closing evidence and **Close Job Order** (with or without an offer; a PAPD job order needs at least one resume sent).
+- **Case page:** new **Profile Referral** tab (Send Resume from Jobseeker Management, eligibility checks, experience and expected salary, result and placement proof), an **Interview Action** card on the Interviews tab, case notes with a previous notes list, and a **Closure** tab with closing evidence and **Close Job Order** (with or without an offer; a PAPD job order needs at least one resume sent).
 - **Case actions as on the web:** on any case that is not closed, the handling officer or a supervisor can record employer contact, add candidates (with OKU category, or picked from Jobseeker Management), view and edit a candidate, send candidates, upload or replace interview proof, and edit the job order. Supervisors can also reassign from the case page.
 - **Case Allocation** (under More): salary-band rules, a routing simulation that saves nothing, and officer workload with an imbalance alert. The supervisor can reassign from it.
 - **System Reminders:** the bell shows a dot when cases are past SLA, and Alerts lists them at the top. No e-mail is sent.
@@ -59,6 +59,13 @@ Added from PERKESO Report Card V2.5, as in the web demo's version 2:
 ## Roles from the web demo (version 3)
 
 All web roles are here, with the same rules in the mobile design. The PAPD Admin Officer also gets the **Officer List** (title, area and leave), and every supervisor and administrator has an **Audit Trail**. Employers and administrators use their own tab bars. Settings and officer changes are kept in this browser and used by the other roles straight away. Every saved change adds an audit trail entry.
+
+## Mobile Recruitment and PAPD updates
+
+- **Supervisor (HQ)** can use State and Recruitment filters on Home and view capacity warnings and backup-state details. Open the Work Basket to page through results or select a state. The **Officer Achievement** report shows the Officer picker after an RE or RS selection.
+- **Recruitment officers and supervisors** can open vacancy details from the case overview, review and update CVs in **Candidate Management**, and match candidates to jobs. **Find Jobs** is available on Special Referral interventions. MYFutureJobs invitations are demonstration records in this browser.
+- **PAPD Recommending Officer** Azman can use **PAPD-DEMO-BAT** for Advertising Verification, Recommendation and Endorsement, **PAPD-DEMO-BAT-P5** for a saved five-position review, or **PAPD-DEMO-EXPAT** for the six weighted Expat scores. **Approved** requires a total above 80.
+- **PAPD Admin Officer** Farah reviews the saved fields on the same cases. **Certifying Officer** Halimah can issue the decision letter for the five-position Foreign Worker example. The demo keeps mobile data in this browser.
 
 ## How the mobile app differs from the web dashboard
 
@@ -77,6 +84,7 @@ All web roles are here, with the same rules in the mobile design. The PAPD Admin
 | `assets/data.js` | Demo users, cases and alerts |
 | `assets/data-v3.js` | Version 3 data: Employer, HQ and System Administrator accounts, settings, change logs, audit trail, other states for HQ |
 | `assets/data-v2.js` | Version 2 data: employer contacts, special referrals, inspection reports and extra mock records |
+| `assets/data-v4.js` | Mobile parity demo cases and saved-data upgrade |
 | `assets/app.js` | Screens, rules and actions |
 | `assets/vendor/qrcode.min.js` | QR code library ([node-qrcode](https://github.com/soldair/node-qrcode) 1.5.4, MIT), bundled for browsers |
 | `assets/fonts/` | Plus Jakarta Sans (SIL Open Font License, see `OFL.txt`) |

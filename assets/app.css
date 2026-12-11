@@ -883,3 +883,28 @@ button.seg[aria-pressed='true'] { outline: 2px solid var(--navy); outline-offset
   text-align: center;
   padding: 6px;
 }
+
+/* Recruitment and PAPD review fields inside the mobile shell. */
+.parity-filters { display: grid; gap: 10px; margin-block-end: 10px; }
+.parity-filters:last-child { margin-block-end: 0; }
+.parity-filters .numbers { margin-block: 0; }
+.parity-months { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; padding-block: 8px 4px; }
+.parity-capacity { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.parity-capacity .h2 { margin-block: 0; }
+.parity-capacity > * + * { margin-block-start: 8px; }
+.parity-capacity progress { display: block; inline-size: 100%; block-size: 8px; accent-color: var(--navy); }
+.parity-links { display: grid; gap: 8px; padding-inline-start: 18px; }
+.parity-links .sub { display: block; }
+.parity-pagination { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.parity-pagination .sub { text-align: center; }
+.parity-check { min-inline-size: 0; padding-block: 8px; border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.parity-check .row > * { min-inline-size: 0; }
+.parity-check .details { margin-block-start: 8px; }
+.parity-score { white-space: nowrap; }
+.parity-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.parity-row-actions, .cand .row { flex-wrap: wrap; }
+.parity-cv-frame, .parity-cv-image { display: block; inline-size: 100%; border: 1px solid var(--line); border-radius: 8px; margin-block-end: 8px; }
+.parity-cv-frame { block-size: min(460px, 52dvh); }
+.parity-cv-image { object-fit: contain; max-block-size: 52dvh; }
+#match-results > * + * { margin-block-start: 10px; }
+.tabs a[aria-current="page"] { color: var(--navy); border-block-end-color: currentColor; }
